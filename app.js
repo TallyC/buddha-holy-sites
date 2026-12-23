@@ -82,7 +82,8 @@ const ptOf = (k, id) => (PT[k] || []).find(p => p.id === id);
 const perm = (a, ids) => Array.isArray(a) && a.length === ids.length && ids.every(i => a.includes(i));
 function sanitize(o) {
   const STK = ST.map(s => s.key);
-  const r = { mode: o && o.mode === 'field' ? 'field' : 'prep', fs: o && [1, 1.15, 1.3].includes(o.fs) ? o.fs : 1,
+  const r = { mode: o && o.mode === 'field' ? 'field' : 'prep', fs: o && o.fs >= 0.9 && o.fs <= 1.7 ? +o.fs : 1, lh: o && o.lh >= 0.85 && o.lh <= 1.4 ? +o.lh : 1, pg: o && o.pg >= 0.5 && o.pg <= 2.5 ? +o.pg : 1,
+    last: o && o.last && typeof o.last.k === 'string' ? { k: o.last.k, id: +o.last.id || 1 } : null,
     axis: o && o.axis === 'mine' ? 'mine' : 'life', route: STK.slice(), st: {} };
   if (o && perm(o.route, STK)) r.route = o.route.slice();
   for (const s of ST) {
@@ -111,13 +112,19 @@ function creditHTML(m) {
 function hashParts() { return (location.hash || '#').slice(1).split('/').map(decodeURIComponent); }
 function firstStation() { return ST[0].key; }
 function nav(active, k) {
-  k = k || firstStation();
-  const first = plan.st[k].order[0];
+  const L = plan.last && stOf(plan.last.k) && ptOf(plan.last.k, plan.last.id) ? plan.last : null;
+  k = k || (L ? L.k : firstStation());
+  const first = L && L.k === k ? L.id : plan.st[k].order[0];
   const a = (n, href, b, t) => '<a' + (active === n ? ' class="on"' : '') + ' href="' + href + '"><b>' + b + '</b>' + t + '</a>';
   document.getElementById('nav').innerHTML = a('home', '#', '入', '總覽') + a('map', '#map/' + k, '行', '平面圖') + a('pt', '#pt/' + k + '/' + first, '觀', '細看') + a('prep', '#prep', '備', '備課') + a('edit', '#edit', '改', '資料');
 }
+/* 閱讀設定：字級、行距、段落間距三條滑桿，存在這支手機，每頁都套用 */
+const RS = [['fs', '字級', 0.9, 1.7, 0.05], ['lh', '行距', 0.85, 1.4, 0.05], ['pg', '段距', 0.5, 2.5, 0.1]];
+function applyRS() { const s = document.documentElement.style; s.setProperty('--fs', plan.fs); s.setProperty('--lh', plan.lh); s.setProperty('--pg', plan.pg); }
 function fontSeg() {
-  return '<div class="fs"><span>字級</span><div class="seg">' + [[1, '標準'], [1.15, '大'], [1.3, '特大']].map(([v, l]) => '<button data-f="' + v + '" class="' + (plan.fs === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div></div>';
+  return '<details class="rs"><summary>閱讀設定：字級、行距、段距</summary>' + RS.map(([k, l, mn, mx, st]) =>
+    '<div class="rsl"><span>' + l + '</span><button data-rs="' + k + '" data-d="-1" aria-label="' + l + '小一點">－</button><input type="range" data-rs="' + k + '" min="' + mn + '" max="' + mx + '" step="' + st + '" value="' + plan[k] + '" aria-label="' + l + '"><button data-rs="' + k + '" data-d="1" aria-label="' + l + '大一點">＋</button></div>').join('') +
+    '<button class="btn" data-rs0="1">回到預設</button></details>';
 }
 
 /* ---------- 入：總覽 ---------- */
@@ -134,6 +141,7 @@ function viewHome() {
   h += '<p class="foot" id="warn" style="display:none;color:#a2331f">手機的儲存空間不夠，剛才的設定可能沒存下。</p>';
   h += '<p class="foot">「我的行程」可以用 ↑↓ 排成實際走的順序，只有排列，內容不變。選擇存在這支手機上。</p>';
   if (usingLocal) h += '<div class="bk"><b>你正在看手機上改過的資料</b><br>還沒傳上 GitHub 之前，只有這支手機看得到。到「改」頁可以下載資料庫檔。</div>';
+  h += '<div class="bk"><b>先加到主畫面，再開始寫筆記</b><br>從主畫面打開才是離線版，筆記也存在那一份裡；在瀏覽器分頁寫的筆記不會帶過去。<br>iPhone：用 Safari 打開，按「分享」→「加入主畫面」。<br>Android：用 Chrome 打開，按右上「⋮」→「加到主畫面」或「安裝應用程式」。</div>';
   h += '<p class="offline" id="offline"></p>';
   document.getElementById('root').innerHTML = h;
   nav('home');
@@ -251,7 +259,7 @@ function viewPoint(k, idStr) {
   h += '<div class="pager">' + (prev ? '<a class="btn" href="#pt/' + k + '/' + prev + '">← ' + ptOf(k, prev).name + '</a>' : '<a class="btn" href="#map/' + k + '">← 回平面圖</a>') + (next ? '<a class="btn fill" href="#pt/' + k + '/' + next + '">' + ptOf(k, next).name + ' →</a>' : '<a class="btn" href="#map/' + k + '">回平面圖</a>') + '</div>';
   h += '<p class="foot" id="warn" style="display:none;color:#a2331f">手機的儲存空間不夠，剛才的設定可能沒存下。</p>';
   document.getElementById('root').innerHTML = h;
-  document.getElementById('nav').innerHTML = '<a href="#map/' + k + '"><b>行</b>平面圖</a><span class="on"><b>觀</b>第 ' + (n0 + 1) + ' 點</span>' + (next ? '<a href="#pt/' + k + '/' + next + '"><b>→</b>下一點</a>' : '<span class="dis"><b>→</b>最後一點</span>');
+  plan.last = { k, id }; savePlan(); nav('pt', k);
   const ta = document.getElementById('note');
   ta.oninput = () => { const v = ta.value; if (v.trim()) notes[nk] = v; else delete notes[nk]; put(NK, notes); };
   viewPoint.cur = { k, id };
@@ -273,7 +281,7 @@ function viewPrep(a) {
   });
   let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>備・行前讀</small></div><h1>行前讀經文</h1><p class="sub">把每一點的原典集中在這裡，依佛陀一生排列。讀過的打勾。</p>';
   h += '<div class="mode"><span>依佛陀一生排列</span><div class="seg"><a class="btn fill" href="#prep">依站</a><a class="btn" href="#prep/book">依書</a></div></div>' + fontSeg() + '<div class="bar">已讀 ' + done + ' ／ ' + tot + ' 段</div><div class="jump">' + jump + '</div>' + body;
-  h += '<div class="bk"><b>備份我的筆記與設定</b><br>筆記、順序、勾選都存在這支手機的瀏覽器裡。清除 Safari 資料會不見，出發前建議備份一次。<br><button class="btn" id="bkout">下載備份檔</button><label class="btn" style="display:inline-flex;align-items:center">從備份檔還原<input type="file" id="bkin" accept="application/json" style="display:none"></label></div>';
+  h += '<div class="bk"><b>備份我的筆記與設定</b><br>筆記、順序、勾選都存在這支手機的瀏覽器裡。清除瀏覽器資料（iPhone 的 Safari、Android 的 Chrome）會不見，出發前建議備份一次。<br><button class="btn" id="bkout">下載備份檔</button><label class="btn" style="display:inline-flex;align-items:center">從備份檔還原<input type="file" id="bkin" accept=".json,application/json" style="display:none"></label></div>';
   h += '<p class="foot" id="warn" style="display:none;color:#a2331f">手機的儲存空間不夠，剛才的設定可能沒存下。</p>';
   document.getElementById('root').innerHTML = h;
   nav('prep');
@@ -365,12 +373,13 @@ function editRow(t, rid) {
     const v = r[c.name] == null ? '' : r[c.name];
     const lab = '<label style="display:block;margin-top:14px;font:700 15px var(--serif);color:var(--wood)">' + c.name + (c.pk ? '（代號）' : '') + (c.notnull ? '　必填' : '') + '</label>' + (hp[c.name] ? '<small style="display:block;color:var(--stone)">' + esc(hp[c.name]) + '</small>' : '');
     const inp = LONG.has(c.name) || String(v).length > 60
-      ? '<textarea data-c="' + c.name + '" style="width:100%;min-height:' + (c.name === 'html' ? 220 : 110) + 'px;padding:10px;border:1px solid var(--rule);background:#fbf7ee;font:400 15px/1.7 var(--sans)">' + esc(v) + '</textarea>'
+      ? '<textarea data-c="' + c.name + '" style="width:100%;min-height:' + (c.name === 'html' ? 220 : 110) + 'px;padding:10px;border:1px solid var(--rule);background:#fbf7ee;font:400 16px/1.7 var(--sans)">' + esc(v) + '</textarea>'
       : '<input data-c="' + c.name + '" value="' + esc(v) + '" style="width:100%;min-height:44px;padding:0 10px;border:1px solid var(--rule);background:#fbf7ee;font-size:16px">';
     return lab + inp;
   }).join('') + '</div>';
   h += '<div style="margin:20px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn fill" id="sv">存起來</button>' + (isNew ? '' : '<button class="btn" id="dlr" style="color:#a2331f;border-color:#a2331f">刪除這一列</button>') + '<a class="btn" href="#edit/' + t + '" style="display:inline-flex;align-items:center;text-decoration:none">回列表</a></div><p class="foot" id="emsg"></p>';
   document.getElementById('root').innerHTML = h; nav('edit');
+  editDirty = false; document.querySelectorAll('[data-c]').forEach(el => (el.oninput = () => (editDirty = true)));
   const val = c => { const el = document.querySelector('[data-c="' + c.name + '"]'); const s = el.value; if (s === '') return null; if (/INT|REAL/.test(c.type) && !isNaN(+s)) return +s; return s; };
   document.getElementById('sv').onclick = async () => {
     let newId;
@@ -379,6 +388,7 @@ function editRow(t, rid) {
       if (isNew) { db.run('insert into ' + t + '(' + names.join(',') + ') values(' + names.map(() => '?').join(',') + ')', vals); newId = rows('select last_insert_rowid() r')[0].r; }
       else db.run('update ' + t + ' set ' + names.map(n => n + '=?').join(',') + ' where rowid=?', vals.concat([+rid]));
     } catch (e) { editMsg('沒存成：' + e.message + '（多半是代號重複、必填空白，或對不到別張表的代號）', true); return; }
+    editDirty = false;
     if (isNew) history.replaceState(null, '', '#edit/' + t + '/' + newId);
     await afterChange('存好了，存在這支手機上。');
   };
@@ -400,7 +410,7 @@ const EXAMPLES = [
 function viewSql() {
   let h = '<div class="hd"><span>練習查詢</span><small>改・SQL</small></div><h1>練習查詢</h1><p class="sub">用 SQL 問資料庫問題。先點一個例子，看懂再自己改。只用 select 不會改到資料。</p>';
   h += '<div class="jump">' + EXAMPLES.map((e, i) => '<a href="#edit/sql" data-ex="' + i + '">' + e[0] + '</a>').join('') + '</div>';
-  h += '<div style="margin:10px 20px"><textarea id="sq" style="width:100%;min-height:150px;padding:10px;border:1px solid var(--wood);background:#fbf7ee;font:400 14px/1.6 ui-monospace,Menlo,monospace">' + esc(EXAMPLES[0][1]) + '</textarea><button class="btn fill" id="go" style="margin-top:8px">執行</button></div><div id="res" class="tbl" style="margin:0 20px"></div><p class="foot" id="emsg"></p>';
+  h += '<div style="margin:10px 20px"><textarea id="sq" style="width:100%;min-height:150px;padding:10px;border:1px solid var(--wood);background:#fbf7ee;font:400 16px/1.6 ui-monospace,Menlo,monospace">' + esc(EXAMPLES[0][1]) + '</textarea><button class="btn fill" id="go" style="margin-top:8px">執行</button></div><div id="res" class="tbl" style="margin:0 20px"></div><p class="foot" id="emsg"></p>';
   document.getElementById('root').innerHTML = h; nav('edit');
   document.querySelectorAll('[data-ex]').forEach(a => (a.onclick = e => { e.preventDefault(); document.getElementById('sq').value = EXAMPLES[+a.dataset.ex][1]; }));
   document.getElementById('go').onclick = async () => {
@@ -421,10 +431,10 @@ function viewHelp() {
 <p>所有內容都在 <b>data/pilgrim.db</b> 這一個檔裡，裡面有幾張表，用「代號」串起來：</p>
 <ul><li><b>站表</b> stations：8 站，代號如 lumbini</li><li><b>點表</b> points：每站的點，用「站代號＋第幾點」認</li><li><b>書目表</b> sources：一本書一列，代號如 T2087</li><li><b>段落表</b> passages＋<b>段落文字表</b> passage_lines：一段原文，代號如 P001</li><li><b>對應表</b> passage_links：哪一段對到哪一點</li><li><b>段落內容表</b> sections：每點的佛、法、僧、現場</li><li><b>照片表</b> photos：圖檔放在 img 資料夾</li></ul>
 <p>例：要加一段義淨的遊記到鹿野苑第 1 點，就是 書目表加一本 → 段落表加一段 → 段落文字表放原文 → 對應表加一列「這段、sarnath、1」。</p></section>
-<section class="blk"><h2><i>二</i>在 iPhone 上改</h2><ol>
+<section class="blk"><h2><i>二</i>在手機上改</h2><ol>
 <li>到下方「改」頁，點一張表，點一列就能改；「新增一列」加新的。</li>
 <li>按「存起來」。改的東西先存在這支手機，工具馬上看得到。</li>
-<li>改完到「改」頁按「下載資料庫檔」，檔案會存到「檔案」App 的下載項目，名字是 pilgrim.db。</li>
+<li>改完到「改」頁按「下載資料庫檔」，名字是 pilgrim.db。iPhone 會存到「檔案」App 的下載項目；Android 會存到「下載」資料夾（在「檔案」或「Files」App 裡）。</li>
 <li>打開 GitHub 網頁，進 <b>buddha-holy-sites</b> 這個 repo，點 data 資料夾 → Add file → Upload files，選剛下載的 pilgrim.db，按 Commit changes 取代舊檔。</li>
 <li>過一兩分鐘，其他裝置連網打開工具就會是新版。</li></ol></section>
 <section class="blk"><h2><i>三</i>在電腦上改</h2><ol>
@@ -456,7 +466,7 @@ function showOffline() {
 /* ---------- 換頁 ---------- */
 function route() {
   const [v, a, b] = hashParts();
-  document.documentElement.style.setProperty('--fs', plan.fs);
+  applyRS();
   if (v === 'map') viewMap(a);
   else if (v === 'pt') viewPoint(a, b);
   else if (v === 'prep') viewPrep(a);
@@ -469,7 +479,8 @@ document.addEventListener('click', e => {
   if (j) { e.preventDefault(); const t = document.getElementById(j.dataset.jump); if (t) t.scrollIntoView({ behavior: 'smooth' }); return; }
   const b = e.target.closest('button'); if (!b) return;
   const y = scrollY;
-  if (b.dataset.f) { plan.fs = +b.dataset.f; savePlan(); route(); scrollTo(0, y); return; }
+  if (b.dataset.rs0) { plan.fs = 1; plan.lh = 1; plan.pg = 1; savePlan(); applyRS(); document.querySelectorAll('input[data-rs]').forEach(i => (i.value = plan[i.dataset.rs])); return; }
+  if (b.dataset.rs) { const it = RS.find(r => r[0] === b.dataset.rs); plan[it[0]] = Math.min(it[3], Math.max(it[2], Math.round((plan[it[0]] + it[4] * b.dataset.d) * 100) / 100)); savePlan(); applyRS(); const i = document.querySelector('input[data-rs="' + it[0] + '"]'); if (i) i.value = plan[it[0]]; return; }
   if (b.dataset.m) { plan.mode = b.dataset.m; savePlan(); route(); scrollTo(0, y); return; }
   if (b.dataset.a) { plan.axis = b.dataset.a; savePlan(); route(); return; }
   if (b.dataset.v && viewPoint.cur && b.parentNode.dataset.k) {
@@ -482,14 +493,28 @@ document.addEventListener('click', e => {
     else if (d !== undefined) { const n = +d; [r[n + 1], r[n]] = [r[n], r[n + 1]]; savePlan(); route(); }
   }
 });
+document.addEventListener('input', e => {
+  const r = e.target.closest('input[data-rs]'); if (!r) return;
+  plan[r.dataset.rs] = +r.value; applyRS();
+});
 document.addEventListener('change', e => {
+  if (e.target.closest('input[data-rs]')) { savePlan(); return; }
   const c = e.target.closest('input[data-r]'); if (!c) return;
   if (c.checked) readMark[c.dataset.r] = 1; else delete readMark[c.dataset.r];
   put(RK, readMark); const y = scrollY; route(); scrollTo(0, y);
 });
-addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+const SCR = {}; let curHash = location.hash;
+addEventListener('scroll', () => { SCR[curHash] = scrollY; }, { passive: true });
+let editDirty = false, backing = false;
+addEventListener('hashchange', () => {
+  if (backing) { backing = false; return; }
+  if (editDirty && !confirm('這一列還沒存，要離開嗎？離開的話剛才打的字會不見。')) { backing = true; history.back(); return; }
+  editDirty = false; curHash = location.hash; route();
+  const y = SCR[curHash]; scrollTo(0, y || 0);
+});
 
 /* ---------- 開始 ---------- */
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
 loadAll().then(() => {
   plan = sanitize(getJ(KEY));
   notes = getJ(NK) || {}; readMark = getJ(RK) || {};
@@ -507,9 +532,9 @@ let swReg = null;
 function updBar(html) {
   let b = document.getElementById('upd');
   if (!b) { b = document.createElement('div'); b.id = 'upd'; b.className = 'upd'; document.body.appendChild(b); }
-  b.innerHTML = html; return b;
+  b.innerHTML = html; document.body.classList.add('has-upd'); return b;
 }
-function closeUpd(kind) { try { sessionStorage.setItem('upd_later_' + kind, '1'); } catch (e) {} const b = document.getElementById('upd'); if (b) b.remove(); }
+function closeUpd(kind) { try { sessionStorage.setItem('upd_later_' + kind, '1'); } catch (e) {} const b = document.getElementById('upd'); if (b) b.remove(); document.body.classList.remove('has-upd'); }
 function later(kind) { try { return sessionStorage.getItem('upd_later_' + kind) === '1'; } catch (e) { return false; } }
 function showToolUpd() {
   if (later('tool') || !swReg || !swReg.waiting) return;
@@ -523,10 +548,11 @@ function showDataUpd(tag, mod) {
   const when = fmtDate(mod);
   const b = updBar('<b>資料庫有新版' + (when ? '（' + when + ' 上傳）' : '') + '</b>' +
     (usingLocal ? '<span>這支手機上也有你改過的資料，更新會蓋掉它。如果網路上的新版就是你剛上傳的，直接更新就好；不確定的話先下載你的版本留底。</span>' : '<span>更新後就會看到 GitHub 上最新的內容。</span>') +
-    '<div><button class="btn fill" id="u1">更新</button>' + (usingLocal ? '<button class="btn" id="u2">先下載我的版本</button>' : '') + '<button class="btn" id="u0">以後再說</button></div>');
+    (usingLocal ? '<div><button class="btn fill" id="u2">先下載我的版本</button><button class="btn" id="u1">更新</button>' : '<div><button class="btn fill" id="u1">更新</button>') + '<button class="btn" id="u0">以後再說</button></div>');
   b.querySelector('#u0').onclick = () => closeUpd('data');
   const u2 = b.querySelector('#u2'); if (u2) u2.onclick = () => downloadDb();
   b.querySelector('#u1').onclick = async () => {
+    if (usingLocal && !confirm('更新會蓋掉這支手機上改過的資料。確定要更新嗎？')) return;
     const btn = b.querySelector('#u1'); btn.textContent = '下載中……';
     try {
       const r = await fetch('data/pilgrim.db?fresh=' + Date.now(), { cache: 'no-store' });
