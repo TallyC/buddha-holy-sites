@@ -219,6 +219,24 @@ body.atlas-on .wrap{padding-bottom:0}
 #asvg .vajra{fill:#a9784c;stroke:#3a2a1c;stroke-width:.1}#asvg .vajra2{fill:#d8b98c}
 #asvg .trail{fill:none;stroke:#6b5640;stroke-width:.35;stroke-dasharray:.25 .35}
 #asvg .tree .cs{fill:#3a2a1c;opacity:.18}#asvg .tree .c1{fill:#66773f;opacity:.62}#asvg .tree .c2{fill:#7d8e4f;opacity:.55}#asvg .tree .c3{fill:#9cab68;opacity:.5}#asvg .tree .trunk{fill:#4a3826}
+#asvg .o-town{fill:#dccdb0;opacity:.55;stroke:none}
+#asvg .o-rock{fill:#cbb994;opacity:.7;stroke:none}
+#asvg .o-river{fill:#cbd7d2;stroke:#7b9aa5;stroke-width:.8px;vector-effect:non-scaling-stroke}
+#asvg .o-pond{fill:#a9c1c6;stroke:#6f909b;stroke-width:.5px;vector-effect:non-scaling-stroke}
+#asvg .o-flow{fill:none;stroke:#6f909b;stroke-width:1.3px;stroke-linecap:round;vector-effect:non-scaling-stroke}
+#asvg .o-rail{fill:none;stroke:#5b4a3a;stroke-width:1.2px;stroke-dasharray:5 3;vector-effect:non-scaling-stroke}
+#asvg .o-road{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#asvg .o-t{stroke:#c9a46a;stroke-width:1.4px}
+#asvg .o-p{stroke:#a8763c;stroke-width:2.4px}
+#asvg .o-s{stroke:#b98a4a;stroke-width:1.9px}
+#asvg .o-green{fill:#cfd3a4;opacity:.7;stroke:none}
+#asvg .o-sroad{fill:none;stroke:#e6d8b8;stroke-width:4.2;stroke-linecap:round;stroke-linejoin:round}
+#asvg .o-path{fill:none;stroke:#9c8662;stroke-width:.6;stroke-dasharray:1.2 .9}
+#asvg .o-wall{fill:none;stroke:#5b4a3a;stroke-width:.6}
+#asvg .o-bld{fill:#d6c6a2;stroke:#6b5640;stroke-width:.25}
+#asvg.L1 .gfar{display:none}
+#asvg .modern{fill:none;stroke:#8a3b24;stroke-width:.6;stroke-dasharray:3 2;opacity:.7}
+.atl-card .ap.ok{border-left-style:solid;border-left-color:#3f5a4c}
 #asvg .lake{fill:#9db4b8;stroke:#4d6f7c;stroke-width:.5;stroke-dasharray:2 1.5}#asvg .lake2{fill:#b6c9c9;opacity:.8}
 #asvg .pt{cursor:pointer}#asvg .pt .ph{fill:#f4efe4;opacity:.9}#asvg .pt .pc{fill:var(--seal)}#asvg .pt .pn{fill:#f4efe4;font-family:var(--sans);font-weight:700}
 #asvg .pt.ap .pc{fill:#f4efe4;stroke:var(--seal);stroke-dasharray:.25 .18}#asvg .pt.ap .pn{fill:var(--seal)}#asvg .pt.sel .pc{fill:var(--wood)}
@@ -230,3 +248,5 @@ body.atlas-on .wrap{padding-bottom:0}
 #asvg.dense .cl,#asvg.dense .ct,#asvg.dense .rl{display:none}
 #asvg.nosurvey .survey{display:none}#asvg.nopts .pt{display:none}
 #asvg.L2 .stn[data-k=bodhgaya],#asvg.L3 .stn[data-k=bodhgaya]{display:none}
+
+.atl-osm{margin-left:auto;align-self:flex-end;font:500 10.5px var(--sans);color:var(--wood);background:rgba(239,231,212,.85);padding:2px 6px;pointer-events:none}.atl-osm[hidden]{display:none}

@@ -431,7 +431,7 @@ function atlasDraw(focus) {
   const back = focus && stOf(focus) ? '<a class="atl-bk" href="#map/' + focus + '">← 回到' + stOf(focus).name + '</a>' : '<a class="atl-bk" href="#">← 回總覽</a>';
   box.innerHTML = '<div class="atl-hd"><small>八處行履・地圖</small><b id="alv"></b>' + back + '</div><svg id="asvg" class="L0">' + ATL_DEFS + '<g id="aw">' + A.world + '</g><g id="as" class="site">' + A.site + '</g></svg>' +
     '<div class="atl-z"><button id="azi" aria-label="放大">＋</button><button id="azo" aria-label="縮小">－</button><button id="aza" class="t">全圖</button></div>' +
-    '<div class="atl-t"><div class="atl-sc"><span id="asct"></span><i id="ascb"></i></div><button class="chip on" id="atsv">1892 實測圖</button><button class="chip on" id="atpt">點位</button><button class="chip" id="atcr">出處</button></div>' +
+    '<div class="atl-t"><div class="atl-sc"><span id="asct"></span><i id="ascb"></i></div><button class="chip on" id="atsv">1892 實測圖</button><button class="chip on" id="atpt">點位</button><button class="chip" id="atcr">出處</button><span class="atl-osm" id="aosm">© OpenStreetMap contributors</span></div>' +
     '<div class="atl-card" id="acard"></div><div class="atl-toast" id="atoast"></div>';
   const svg = document.getElementById('asvg'), world = document.getElementById('aw'), site = document.getElementById('as');
   // 站號依佛陀一生
@@ -448,13 +448,16 @@ function atlasDraw(focus) {
   const level = s => (s < 14 ? 0 : s < 350 ? 1 : s < 3500 ? 2 : 3);
   const LV = ['遠看・恆河平原', '近看・伽耶一帶', '寺區・摩訶菩提寺', '細部・金剛座一帶'];
   const fk = () => plan.fs || 1;
+  let lastS = 0, lastK = 0, raf = 0;
+  const req = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; apply(); }); };
   function apply() {
     if (!svg.isConnected) { cancelAnimationFrame(anim); return; }
     const s = st.s, ss = s / 1000, k = fk();
     world.setAttribute('transform', 'translate(' + (Wd / 2 - st.cx * s) + ' ' + (Ht / 2 - st.cy * s) + ') scale(' + s + ')');
     site.setAttribute('transform', 'translate(' + (Wd / 2 + (A.bx - st.cx) * s) + ' ' + (Ht / 2 + (A.by - st.cy) * s) + ') scale(' + ss + ')');
     const L = level(s); svg.setAttribute('class', 'L' + L + (s < 1.3 ? ' dense' : '') + (atlasDraw.nos ? ' nosurvey' : '') + (atlasDraw.nop ? ' nopts' : ''));
-    document.getElementById('alv').textContent = LV[L];
+    document.getElementById('alv').textContent = LV[L]; document.getElementById('aosm').hidden = L < 1;
+    if (s === lastS && k === lastK) return; lastS = s; lastK = k;
     for (const t of wl) { const z = +t.dataset.s * k / s; t.setAttribute('font-size', z); t.setAttribute('stroke-width', z * 0.28); }
     for (const t of sl) { const z = +t.dataset.s * k / ss; t.setAttribute('font-size', z); t.setAttribute('stroke-width', z * 0.28); }
     for (const g of stns) g.querySelector('.sh').setAttribute('r', 12 * Math.min(k, 1.2) / s);
@@ -478,7 +481,7 @@ function atlasDraw(focus) {
   const openPt = (id, g) => {
     const p = ptOf('bodhgaya', id); if (!p) return; pts.forEach(x => x.classList.remove('sel')); g.classList.add('sel');
     const n = plan.st.bodhgaya.order.indexOf(id) + 1;
-    card('<small>菩提伽耶・第 ' + n + ' 點</small><h3>' + esc(p.name) + '</h3><p>' + esc(p.summary) + '</p>' + (A.approx.includes(id) ? '<p class="ap">這一點不在 1892 年的實測圖上，位置是約略標的。</p>' : '') + '<div class="row2"><a class="btn fill" href="#pt/bodhgaya/' + id + '">讀這一點 →</a><button class="btn" data-ax="1">收起來</button></div>');
+    card('<small>菩提伽耶・第 ' + n + ' 點</small><h3>' + esc(p.name) + '</h3><p>' + esc(p.summary) + '</p>' + (A.src && A.src[id] ? '<p class="ap' + (A.approx.includes(id) ? '' : ' ok') + '">' + esc(A.src[id]) + '</p>' : '') + '<div class="row2"><a class="btn fill" href="#pt/bodhgaya/' + id + '">讀這一點 →</a><button class="btn" data-ax="1">收起來</button></div>');
   };
   const openSt = k => {
     const S = stOf(k); if (!S) return;
@@ -488,7 +491,7 @@ function atlasDraw(focus) {
   const P = new Map(); let moved = 0, lastTap = 0, pinch = null, downT = 0;
   svg.addEventListener('pointerdown', e => { svg.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; downT = Date.now(); cancelAnimationFrame(anim); if (P.size === 2) { const [a, b] = [...P.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; } });
   svg.addEventListener('pointermove', e => { if (!P.has(e.pointerId)) return; const p = P.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
-    if (P.size === 1) { st.cx -= dx / st.s; st.cy -= dy / st.s; moved += Math.abs(dx) + Math.abs(dy); p.x = e.clientX; p.y = e.clientY; apply(); }
+    if (P.size === 1) { st.cx -= dx / st.s; st.cy -= dy / st.s; moved += Math.abs(dx) + Math.abs(dy); p.x = e.clientX; p.y = e.clientY; req(); }
     else if (P.size === 2 && pinch && pinch.d > 0) { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = svg.getBoundingClientRect(); zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, d / pinch.d); pinch.d = d; moved += 99; } });
   const up = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (P.size < 2) pinch = null;
     if (P.size === 0 && moved < 8 && Date.now() - downT < 400) { const r = svg.getBoundingClientRect(), now = Date.now(); if (now - lastTap < 300) { zoomAt(e.clientX - r.left, e.clientY - r.top, 2.2); lastTap = 0; return; } lastTap = now; tap(e); } };
@@ -521,7 +524,7 @@ function atlasDraw(focus) {
   apply();
   if (f && focus !== 'bodhgaya') openSt(focus);
   svg.addEventListener('gesturestart', e => e.preventDefault());
-  document.getElementById('atcr').onclick = () => card('<small>出處</small><h3>這張地圖的資料</h3><p>河流、國界、城市：Natural Earth（公有領域）。</p><p>菩提伽耶寺區：依 Alexander Cunningham 1892 年《Mahabodhi》附圖 Plate XVIII 描繪（公有領域）。</p><p class="ap">虛線圈的點、龍王池，以及伽耶一帶的河道與村子，是約略位置。</p><div class="row2"><button class="btn" data-ax="1">收起來</button></div>');
+  document.getElementById('atcr').onclick = () => card('<small>出處</small><h3>這張地圖的資料</h3><p>河流、國界、城市：Natural Earth（公有領域）。</p><p>菩提伽耶寺區：依 Alexander Cunningham 1892 年《Mahabodhi》附圖 Plate XVIII 描繪（公有領域）。</p><p>菩提伽耶大塔中心、阿尼密沙塔、寶屋、目支鄰陀龍王池、今日正門、今日寺區範圍，寺區周邊的建築、圍牆、道路、步道、綠地，伽耶一帶的尼連禪河與帕古河河床、池塘、主要道路、鐵路、聚落，蘇耶妲塔、毗濕奴足跡寺、前正覺山：© OpenStreetMap contributors，依 ODbL 1.0 授權（openstreetmap.org/copyright）。</p><p>各點的依據寫在點的卡片裡。</p><p class="ap">1892 年的圖和今天的地圖有幾公尺的差，菩提樹照舊圖畫。</p><div class="row2"><button class="btn" data-ax="1">收起來</button></div>');
   onresize = () => { if (!document.getElementById('asvg')) { onresize = null; return; } size(); apply(); };
 }
 
