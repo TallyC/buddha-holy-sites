@@ -502,7 +502,7 @@ loadAll().then(() => {
    工具本身（畫面、程式）有新版 → 底下出現提示，按「更新」才換。
    資料庫（pilgrim.db）有新版 → 一樣提示；手機上有改過的資料時，先提醒你下載自己的版本。
    沒網路、或檢查失敗，就什麼都不顯示。 */
-const APPV = '2026.12.11', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
+const APPV = '2026.12.23', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
 let swReg = null;
 function updBar(html) {
   let b = document.getElementById('upd');

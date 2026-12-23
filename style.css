@@ -72,7 +72,7 @@ details.c>summary:after{content:"＋";margin-left:auto;color:var(--seal)}details
 .hid{color:var(--stone);font-size:14px;border:1px dashed var(--rule);padding:10px 12px}.blk.off h2{opacity:.5}
 .blk details.c{margin:0}
 
-.scr.full{padding:22px 20px 18px}.scr.full .vs{margin:0 0 16px}.scr.full .vt{display:inline-block;margin-bottom:2px;padding:0 7px;border:1px solid #e3b878;color:#e3b878;font:600 12.5px/1.7 var(--sans);letter-spacing:.1em}
+.scr.full{padding:22px 20px 18px}.scr.full .vs{margin:0 0 16px}.vs p{white-space:pre-line}.scr.full .vt{display:inline-block;margin-bottom:2px;padding:0 7px;border:1px solid #e3b878;color:#e3b878;font:600 12.5px/1.7 var(--sans);letter-spacing:.1em}
 .scr.full p{margin:0;font:400 calc(21px*var(--fs,1))/2.15 var(--serif);letter-spacing:.06em;color:var(--dki)}
 .fs{margin:10px 20px 0;display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--stone)}.fs>span{flex:1}
 .row.st{padding:0 4px 0 0}.row.st .stl{flex:1;display:flex;align-items:center;gap:10px;min-height:64px;padding:6px 4px;color:inherit;text-decoration:none}
