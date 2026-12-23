@@ -1,7 +1,7 @@
 import json,re,sqlite3,difflib,bisect,sys
 db=sys.argv[1]
 W={}
-for w in ['T01n0001','T01n0026','T02n0099','T12n0365','T22n1428','T24n1450','T51n2085','T51n2087']:
+for w in ['T01n0001','T01n0026','T02n0099','T12n0365','T22n1428','T24n1450','T32n1685','T51n2085','T51n2087']:
     d=json.load(open(f'cb_{w}.json'));t=d['text']
     # strip whitespace, map positions to lb
     keep=[];pos=[];lbpos=[m[0] for m in d['marks']];lbn=[m[1] for m in d['marks']]
@@ -20,10 +20,12 @@ def lb(w,i):
 c=sqlite3.connect(db)
 works={r[0]:[] for r in c.execute('select id from passages')}
 for pid,src in c.execute('select passage,source from passage_sources'): works[pid].append(src)
+for pid,src in c.execute('select id,source from passages'):
+    if src and src not in works[pid]: works[pid].append(src)
 res=[];ok=0;bad=0
 for pid,sort,head,text in c.execute('select passage,sort,head,text from passage_lines order by passage,sort'):
     cands=['T'+re.sub(r'^T','',x) for x in works[pid]]
-    cands=[{'T0001':'T01n0001','T0026':'T01n0026','T0099':'T02n0099','T0365':'T12n0365','T1428':'T22n1428','T1450':'T24n1450','T2085':'T51n2085','T2087':'T51n2087'}[x] for x in cands]
+    cands=[{'T0001':'T01n0001','T0026':'T01n0026','T0099':'T02n0099','T0365':'T12n0365','T1428':'T22n1428','T1450':'T24n1450','T1685':'T32n1685','T2085':'T51n2085','T2087':'T51n2087'}[x] for x in cands]
     for x in ['T51n2087','T51n2085','T01n0001']:
         if x not in cands: cands.append(x)
     pieces=[p for p in re.split(r'……|…|⋯⋯',re.sub(r'\s','',text)) if p.strip('，。、；：「」')]

@@ -5,9 +5,9 @@ const html=fs.readFileSync(ROOT+'/index.html','utf8').replace(/<script src=[^>]+
 const dom=new JSDOM(html,{url:'http://localhost/',runScripts:'outside-only',pretendToBeVisual:true});const w=dom.window;
 w.initSqlJs=o=>initSql({locateFile:f=>require.resolve('sql.js/dist/'+f)});
 w.fetch=async u=>{const p=path.join(ROOT,String(u).replace('http://localhost/','').split('?')[0]);const b=fs.readFileSync(p);return {ok:true,headers:{get:()=>null},json:async()=>JSON.parse(b),arrayBuffer:async()=>b.buffer.slice(b.byteOffset,b.byteOffset+b.length)}};
-w.scrollTo=()=>{};w.indexedDB=require('fake-indexeddb').indexedDB;w.alert=m=>console.log('ALERT',m);w.confirm=()=>true;w.Element.prototype.scrollTo=()=>{};w.console=console;w.URL.createObjectURL=()=>'blob:x';w.URL.revokeObjectURL=()=>{};
-w.eval(fs.readFileSync(ROOT+'/app.js','utf8'));
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fail=0;const F=(...a)=>{fail++;console.log('FAIL',...a)};
+w.scrollTo=()=>{};w.indexedDB=require('fake-indexeddb').indexedDB;w.alert=m=>console.log('ALERT',m);w.confirm=()=>true;w.Element.prototype.scrollTo=()=>{};w.Element.prototype.scrollIntoView=()=>{};w.console=console;w.URL.createObjectURL=()=>'blob:x';w.URL.revokeObjectURL=()=>{};
+w.eval(fs.readFileSync(ROOT+'/app.js','utf8'));w.eval(fs.readFileSync(ROOT+'/atlas.js','utf8'));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fail=0;const F=(...a)=>{fail++;console.log('FAIL',...a)};w.addEventListener('error',e=>F('js error',e.message));
 (async()=>{
  await sleep(1500);
  const SQL=await initSql({locateFile:f=>require.resolve('sql.js/dist/'+f)});const db=new SQL.Database(fs.readFileSync(ROOT+'/data/pilgrim.db'));
@@ -15,7 +15,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fail=0;const F=(...a)=>{fai
  const root=()=>w.document.getElementById('root');
  const go=async h=>{w.location.hash=h;await sleep(60);};
  const bad=/找不到段落|undefined|NaN|\[object|&lt;br|<br>(?=[^<]*<\/p>)|&lt;\/?(cite|div|a)\b/;
- const routes=['#','#prep','#prep/book','#edit','#edit/sql','#help'];
+ const routes=['#','#prep','#prep/book','#prep/dharma','#prep/dharma/sarnath','#atlas','#atlas/bodhgaya','#atlas/rajgir','#edit','#edit/sql','#help'];
  q('select key from stations').forEach(s=>routes.push('#map/'+s.key));
  for(const h of routes){await go(h);const ih=root().innerHTML;if(ih.length<200)F('short page',h);const m=ih.match(bad);if(m)F('suspicious',h,ih.slice(Math.max(0,m.index-60),m.index+60));}
  for(const p of q('select station,id from points')){
@@ -30,10 +30,35 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fail=0;const F=(...a)=>{fai
  // 每張卡片都完整：備課頁每一點都有自己的「讀過了」勾選；段落 html 的 div 要成對
  await go('#prep');const nPts=q('select count(*) n from points')[0].n;const cb=root().querySelectorAll('input[data-r]').length;if(cb!==nPts)F('prep checkboxes',cb,'of',nPts);
  for(const x of q('select station,point,key,html from sections')){const o=(x.html.match(/<div\b/g)||[]).length,c=(x.html.match(/<\/div>/g)||[]).length;if(o!==c)F('unbalanced div',x.station,x.point,x.key,o,c);}
- for(const t of ['stations','points','sections','sources','passages','passage_lines','passage_sources','passage_links','photos','help']){await go('#edit/'+t);if(!/table|tr|li/.test(root().innerHTML))F('edit list',t);}
+ // 併入的內容都要出現：法義頁有每個主題、要點、引句、書單、教理地圖、名號經全偈；站頁有名號經那一句與現場三件事；總覽有每站一句
+ const norm=x=>String(x).replace(/\s/g,'');
+ await go('#prep/dharma');{const t=norm(root().textContent);
+  for(const x of q('select title,intro,quote,quote_cite from themes'))for(const v of Object.values(x))if(v&&!t.includes(norm(v)))F('dharma missing',String(v).slice(0,20));
+  for(const x of q('select head,text from theme_points'))if(!t.includes(norm(x.head))||!t.includes(norm(x.text)))F('theme point missing',x.head);
+  for(const x of q('select title,ref,note from readings'))for(const v of Object.values(x))if(v&&!t.includes(norm(v)))F('reading missing',String(v).slice(0,20));
+  for(const x of q('select topic,note from doctrine_map'))if(!t.includes(norm(x.topic)))F('dmap missing',x.topic);
+  for(const x of q("select text from passage_lines where passage='P055'"))if(!t.includes(norm(x.text)))F('P055 line missing',x.text);
+  if(!root().querySelector('.ft4')||!root().querySelector('svg.ftw'))F('four truths diagram missing');
+  for(const x of q('select teach from stations'))if(x.teach&&!t.includes(norm(x.teach)))F('teach missing',x.teach.slice(0,20));}
+ for(const s of q('select key,verse_no,line from stations')){await go('#map/'+s.key);const t=norm(root().textContent);
+  const vl=q("select text from passage_lines where passage='P055' and sort=?",[s.verse_no])[0];if(!vl||!t.includes(norm(vl.text).replace(/[；。]$/,'')))F('verse line missing',s.key);
+  for(const p of q('select text from practice where station=?',[s.key]))if(!t.includes(norm(p.text)))F('practice missing',s.key,p.text.slice(0,15));
+  if(!root().querySelector('a[href="#prep/dharma/'+s.key+'"]'))F('dharma link missing',s.key);}
+ await go('#');{const t=norm(root().textContent);for(const s of q('select line from stations'))if(!t.includes(norm(s.line)))F('line missing',s.line);
+  if(!root().querySelector('#dep'))F('countdown missing');await sleep(50);if(!root().querySelector('.atl-mini'))F('mini map missing');}
+ await go('#atlas');await sleep(50);{const sv=w.document.getElementById('asvg');if(!sv)F('atlas svg missing');else{if(sv.querySelectorAll('.stn').length!==8)F('atlas stations',sv.querySelectorAll('.stn').length);if(!/^L0/.test(sv.getAttribute('class')))F('atlas level',sv.getAttribute('class'));}}
+ await go('#atlas/bodhgaya');await sleep(50);{const sv=w.document.getElementById('asvg');if(!sv||!/^L2/.test(sv.getAttribute('class')))F('atlas bodhgaya level',sv&&sv.getAttribute('class'));
+  const ids=[...w.document.querySelectorAll('#as .pt')].map(g=>+g.dataset.id).sort((a,b)=>a-b);const want=q("select id from points where station='bodhgaya' order by id").map(r=>r.id);if(String(ids)!==String(want))F('atlas points',ids,want);}
+ await go('#');if(w.document.body.classList.contains('atlas-on'))F('atlas-on not cleared');
+ for(const t of ['stations','points','sections','sources','passages','passage_lines','passage_sources','passage_links','photos','help','themes','theme_points','practice','readings','doctrine_map']){await go('#edit/'+t);if(!/table|tr|li/.test(root().innerHTML))F('edit list',t);}
  // every button/link on each main page gets a click (no exception)
- let clicks=0;w.addEventListener('error',e=>F('js error',e.message));
- for(const h of ['#','#map/bodhgaya','#pt/bodhgaya/1','#prep','#prep/book','#help']){await go(h);for(const b of [...root().querySelectorAll('button,[data-jump],.seg a,[data-g],[data-f]')]){try{b.click();clicks++;await sleep(5);}catch(e){F('click',h,e.message)}}}
+ let clicks=0;
+ for(const h of ['#','#map/bodhgaya','#pt/bodhgaya/1','#prep','#prep/book','#prep/dharma','#atlas','#help']){await go(h);for(const b of [...root().querySelectorAll('button,[data-jump],.seg a,[data-g],[data-f]')]){try{b.click();clicks++;await sleep(5);}catch(e){F('click',h,e.message)}}}
+ // 舊資料庫（手機上改過、還沒有新表）也要能開每一頁，不能丟例外
+ if(process.env.OLD_DB){const b=fs.readFileSync(process.env.OLD_DB);await new Promise(ok=>{const r=w.indexedDB.open('buddha_pilgrim',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{const tx=r.result.transaction('kv','readwrite');tx.objectStore('kv').put(new Uint8Array(b),'db');tx.oncomplete=ok;}});
+  await w.eval('openDb().then(readTables)');await sleep(300);const before=fail;await go('#x');await go('#prep/dharma');if(!root().textContent.includes('資料庫是舊版'))F('old db not loaded');
+  for(const h of ['#','#map/bodhgaya','#map/sankasya','#pt/bodhgaya/1','#prep','#prep/book','#prep/dharma','#prep/dharma/sarnath','#atlas','#atlas/rajgir','#edit','#edit/themes','#edit/stations','#help']){await go(h);await sleep(30);if(root().innerHTML.length<100)F('old db short page',h);}
+  console.log('old db round',fail-before?'FAILED':'ok');}
  console.log('routes',routes.length,'points',q('select count(*) n from points')[0].n,'clicks',clicks,'FAILS',fail);
  process.exit(fail?1:0);
 })();

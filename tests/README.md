@@ -9,3 +9,8 @@
    `python3 tests/cbeta_compare.py data/pilgrim.db`
 
 已知、刻意保留的不同：夾注括號用全形（），CBETA 用半形 ()；《中阿含》未曾有法經節錄結尾補了「」」。
+
+3. **法義引句對 CBETA**：每站法義主題的引句、要點裡「」中的經句，逐字對 CBETA（標點不計）。
+   在放 cb_*.json 的資料夾執行 `python3 cbeta_quotes.py data/pilgrim.db`（需要 T02n0099、T04n0210、T08n0235、T08n0251、T09n0262、T12n0389、T14n0475、T22n1428、T30n1564、T32n1685 等檔）
+4. **舊資料庫也能開**：手機上改過、還沒有新表的資料庫，每一頁都不能壞。
+   `git show HEAD~1:data/pilgrim.db > old.db`，再 `OLD_DB=old.db node tests/render_check.js .`

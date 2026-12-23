@@ -16,7 +16,7 @@ const DEFAULT_SEC = k => (k === 'deep' ? 1 : 2); // 2 顯示、1 收合、0 隱�
 const KEY = 'buddha_plan_v1', NK = 'buddha_notes_v1', RK = 'buddha_read_v1';
 const NUM = '一二三四五六七八九十';
 
-let ST = [], PT = {}, PH = {}, plan, notes = {}, readMark = {};
+let ST = [], PT = {}, PH = {}, TH = {}, PR = {}, RD = {}, DM = [], HAS = new Set(), plan, notes = {}, readMark = {};
 
 /* ---------- 讀資料庫 ----------
    資料庫檔：data/pilgrim.db（SQLite）。
@@ -45,7 +45,7 @@ async function openDb() {
   db.run('PRAGMA foreign_keys=ON');
 }
 function readTables() {
-  ST = rows('select * from stations order by life_order').map(s => ({ key: s.key, name: s.name, en: s.en, event: s.event, lifeOrder: s.life_order, plan: s.plan_file, planW: s.plan_w, planH: s.plan_h, intro: s.intro || '', mapNote: s.map_note || '' }));
+  ST = rows('select * from stations order by life_order').map(s => ({ key: s.key, name: s.name, en: s.en, event: s.event, lifeOrder: s.life_order, plan: s.plan_file, planW: s.plan_w, planH: s.plan_h, intro: s.intro || '', mapNote: s.map_note || '', line: s.line || '', teach: s.teach || '', verseNo: s.verse_no || 0, verseNote: s.verse_note || '' }));
   PH = {}; rows('select * from photos').forEach(m => { (PH[m.station] = PH[m.station] || {})[m.name] = { file: m.file, by: m.by || '', license: m.license || '', source: m.source || '#', licenseUrl: m.license_url }; });
   PT = {};
   ST.forEach(s => {
@@ -57,6 +57,14 @@ function readTables() {
       return q;
     });
   });
+  HAS = new Set(rows("select name from sqlite_master where type='table'").map(r => r.name));
+  // 法義、現場三件事、延伸閱讀、教理地圖（手機上改過的舊資料庫沒有這幾張表，就當作空的）
+  const rs = (q, p) => { try { return rows(q, p); } catch (e) { return []; } };
+  TH = {}; rs('select * from themes').forEach(t => (TH[t.station] = { ...t, pts: [] }));
+  rs('select * from theme_points order by station, sort').forEach(p => TH[p.station] && TH[p.station].pts.push(p));
+  PR = {}; rs('select * from practice').forEach(r => ((PR[r.station] = PR[r.station] || {})[r.kind] = r.text));
+  RD = {}; rs('select * from readings order by station, sort').forEach(r => (RD[r.station] = RD[r.station] || []).push(r));
+  DM = rs('select * from doctrine_map order by sort');
   PSRC = {}; rows('select * from sources').forEach(s => (PSRC[s.id] = s));
   PS = {}; rows('select * from passages').forEach(p => (PS[p.id] = { ...p, lines: [] }));
   rows('select * from passage_lines order by passage, sort').forEach(l => PS[l.passage] && PS[l.passage].lines.push(l));
@@ -84,7 +92,8 @@ function sanitize(o) {
   const STK = ST.map(s => s.key);
   const r = { mode: o && o.mode === 'field' ? 'field' : 'prep', fs: o && o.fs >= 0.9 && o.fs <= 1.7 ? +o.fs : 1, lh: o && o.lh >= 0.85 && o.lh <= 1.4 ? +o.lh : 1, pg: o && o.pg >= 0.5 && o.pg <= 2.5 ? +o.pg : 1,
     last: o && o.last && typeof o.last.k === 'string' ? { k: o.last.k, id: +o.last.id || 1 } : null,
-    axis: o && o.axis === 'mine' ? 'mine' : 'life', route: STK.slice(), st: {} };
+    axis: o && o.axis === 'mine' ? 'mine' : 'life', route: STK.slice(), st: {},
+    date: o && /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : '' };
   if (o && perm(o.route, STK)) r.route = o.route.slice();
   for (const s of ST) {
     const ids = PT[s.key].map(p => p.id), x = o && o.st && o.st[s.key], e = { order: ids.slice(), sec: {} };
@@ -132,11 +141,12 @@ function viewHome() {
   const mine = plan.axis === 'mine';
   const keys = mine ? plan.route : ST.slice().sort((a, b) => a.lifeOrder - b.lifeOrder).map(s => s.key);
   let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>入・總覽</small></div><h1>佛陀一生，八處行履</h1><p class="sub">每一處聖地，都分佛、法、僧三面來讀，再走進遺址。</p>';
+  h += countdown() + '<a class="ovm" href="#atlas" aria-label="打開八處地圖"><div id="ovm"></div><span>八處在哪裡　<b>打開地圖 →</b></span></a>';
   h += '<div class="mode"><span>' + (mine ? '依照實際行程排列，可以調整' : '依照佛陀一生的順序') + '</span><div class="seg"><button data-a="life" class="' + (mine ? '' : 'on') + '">佛陀一生</button><button data-a="mine" class="' + (mine ? 'on' : '') + '">我的行程</button></div></div>';
   h += '<div class="ord" style="margin-top:14px">' + keys.map((k, i) => {
     const s = stOf(k), n = PT[k].length;
     const mv = mine ? '<button data-u="' + i + '" ' + (i === 0 ? 'disabled' : '') + ' aria-label="上移">↑</button><button data-d="' + i + '" ' + (i === keys.length - 1 ? 'disabled' : '') + ' aria-label="下移">↓</button>' : '';
-    return '<div class="row st"><a class="stl" href="#map/' + k + '"><span class="no">' + (i + 1) + '</span><span class="nm">' + s.name + '<small>' + s.event + '・' + n + ' 點</small></span></a>' + mv + '</div>';
+    return '<div class="row st"><a class="stl" href="#map/' + k + '"><span class="no">' + (i + 1) + '</span><span class="nm">' + s.name + '<small>' + s.event + '・' + n + ' 點</small>' + (s.line ? '<em class="ln">' + esc(s.line) + '</em>' : '') + '</span></a>' + mv + '</div>';
   }).join('') + '</div>';
   h += '<p class="foot" id="warn" style="display:none;color:#a2331f">手機的儲存空間不夠，剛才的設定可能沒存下。</p>';
   h += '<p class="foot">「我的行程」可以用 ↑↓ 排成實際走的順序，只有排列，內容不變。選擇存在這支手機上。</p>';
@@ -146,6 +156,19 @@ function viewHome() {
   document.getElementById('root').innerHTML = h;
   nav('home');
   showOffline();
+  const dep = document.getElementById('dep');
+  dep.onchange = () => { plan.date = /^\d{4}-\d{2}-\d{2}$/.test(dep.value) ? dep.value : ''; savePlan(); const t = document.createElement('div'); t.innerHTML = countdown(); document.getElementById('cdt').innerHTML = t.querySelector('#cdt').innerHTML; dep.previousSibling.textContent = plan.date ? '改出發日' : '點這裡設定'; };
+  loadAtlas().then(() => { const el = document.getElementById('ovm'); if (el) el.innerHTML = miniMap(); }).catch(() => {});
+}
+/* 倒數：出發日存在這支手機 */
+function countdown() {
+  let t = '還沒設定出發日';
+  if (plan.date) {
+    const [y, m, dd] = plan.date.split('-'), n = new Date();
+    const d = Math.round((new Date(+y, m - 1, +dd) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5);
+    t = d > 0 ? '出發日 ' + (+m) + ' 月 ' + (+dd) + ' 日，還有 <b>' + d + '</b> 天' : d === 0 ? '今天出發' : d > -12 ? '朝聖第 <b>' + (1 - d) + '</b> 天' : '這趟朝聖已經圓滿';
+  }
+  return '<div class="cd"><span id="cdt">' + t + '</span><label>' + (plan.date ? '改出發日' : '點這裡設定') + '<input type="date" id="dep" value="' + (plan.date || '') + '"></label></div>';
 }
 
 /* ---------- 行：平面圖 ---------- */
@@ -154,9 +177,13 @@ function viewMap(k) {
   const S = stOf(k) || ST[0]; k = S.key; const SP = plan.st[k];
   if (!sel[k]) sel[k] = SP.order[0];
   let h = '<div class="hd"><span>' + S.name + '</span><small>行・平面圖</small></div><h1>在這裡走一圈</h1><p class="sub">' + S.intro + '點圖上數字看那一點，下面可以自己排順序。</p>';
+  const vl = S.verseNo && PS.P055 && PS.P055.lines.find(l => l.sort === S.verseNo);
+  if (vl) h += '<div class="vrs"><small>《八大靈塔名號經》說這一處</small><p>' + esc(vl.text.replace(/[；。]$/, '')) + '</p>' + (S.verseNote ? '<span>' + esc(S.verseNote) + '</span>' : '') + '</div>';
   h += '<div class="mapbox" id="mapbox"><div class="map" id="map"><img alt="' + S.name + '遺址平面圖" src="' + S.plan + '"><svg id="route" viewBox="0 0 ' + S.planW + ' ' + S.planH + '" preserveAspectRatio="none"></svg></div></div>';
-  h += '<div class="tools"><span>圖的上方是北</span><button class="btn" id="zoom">放大看</button></div><div class="card" id="card"></div><div class="crd" id="crd"></div>';
+  h += '<div class="tools"><span>圖的上方是北</span><button class="btn" id="zoom">放大看</button><a class="btn" href="#atlas/' + k + '">在大地圖上看</a></div><div class="card" id="card"></div><div class="crd" id="crd"></div>';
   h += '<div class="sec">我的走法<small>點一列看那一點</small></div><div class="ord" id="ord"></div><div style="margin:10px 12px 0"><button class="btn" id="rst" style="width:100%">還原預設順序</button></div>';
+  h += practiceHTML(k);
+  if (TH[k]) h += '<a class="dlink" href="#prep/dharma/' + k + '"><small>這一站的法義</small><b>' + esc(TH[k].title) + '</b><span>要點、經句、延伸閱讀 →</span></a>';
   h += '<p class="foot" id="warn" style="display:none;color:#a2331f">手機的儲存空間不夠，剛才的設定可能沒存下。</p><p class="foot">' + S.mapNote + '</p>';
   document.getElementById('root').innerHTML = h;
   nav('map', k);
@@ -266,8 +293,13 @@ function viewPoint(k, idStr) {
 }
 
 /* ---------- 備：行前讀經文 ---------- */
-function viewPrep(a) {
+function prepTabs(on) {
+  const t = (k, href, l) => '<a class="btn' + (on === k ? ' fill' : '') + '" href="' + href + '">' + l + '</a>';
+  return '<div class="mode"><span>' + { st: '依佛陀一生排列', book: '依書目排列', dh: '每一站的法義與書單' }[on] + '</span><div class="seg">' + t('st', '#prep', '依站') + t('book', '#prep/book', '依書') + t('dh', '#prep/dharma', '法義') + '</div></div>';
+}
+function viewPrep(a, b) {
   if (a === 'book') return prepByBook();
+  if (a === 'dharma') return prepDharma(b);
   let tot = 0, done = 0, body = '', jump = '';
   ST.slice().sort((a, b) => a.lifeOrder - b.lifeOrder).forEach(s => {
     const ps = PT[s.key].filter(p => (p['法'] || []).some(x => x.key === 'scripture'));
@@ -280,7 +312,7 @@ function viewPrep(a) {
     });
   });
   let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>備・行前讀</small></div><h1>行前讀經文</h1><p class="sub">把每一點的原典集中在這裡，依佛陀一生排列。讀過的打勾。</p>';
-  h += '<div class="mode"><span>依佛陀一生排列</span><div class="seg"><a class="btn fill" href="#prep">依站</a><a class="btn" href="#prep/book">依書</a></div></div>' + fontSeg() + '<div class="bar">已讀 ' + done + ' ／ ' + tot + ' 段</div><div class="jump">' + jump + '</div>' + body;
+  h += prepTabs('st') + fontSeg() + '<div class="bar">已讀 ' + done + ' ／ ' + tot + ' 段</div><div class="jump">' + jump + '</div>' + body;
   h += '<div class="bk"><b>備份我的筆記與設定</b><br>筆記、順序、勾選都存在這支手機的瀏覽器裡。清除瀏覽器資料（iPhone 的 Safari、Android 的 Chrome）會不見，出發前建議備份一次。<br><button class="btn" id="bkout">下載備份檔</button><label class="btn" style="display:inline-flex;align-items:center">從備份檔還原<input type="file" id="bkin" accept=".json,application/json" style="display:none"></label></div>';
   h += '<p class="foot" id="warn" style="display:none;color:#a2331f">手機的儲存空間不夠，剛才的設定可能沒存下。</p>';
   document.getElementById('root').innerHTML = h;
@@ -304,7 +336,7 @@ function viewPrep(a) {
 function prepByBook() {
   const books = rows("select s.id, s.title, s.author, s.era, s.kind, count(distinct ps.passage) n from sources s join passage_sources ps on ps.source=s.id group by s.id order by s.kind desc, n desc");
   let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>備・依書看</small></div><h1>依書看</h1><p class="sub">同一本書寫到的段落放在一起。這一頁是用資料庫查出來的。</p>';
-  h += '<div class="mode"><span>依書目排列</span><div class="seg"><a class="btn" href="#prep">依站</a><a class="btn fill" href="#prep/book">依書</a></div></div>' + fontSeg();
+  h += prepTabs('book') + fontSeg();
   h += '<div class="jump">' + books.map(b => '<a href="#prep/book" data-jump="bk_' + b.id + '">' + esc(b.title) + '（' + b.n + '）</a>').join('') + '</div>';
   books.forEach(b => {
     h += '<h2 class="stn" id="bk_' + b.id + '">' + esc(b.title) + '</h2><div class="ev">' + esc([b.era, b.author, b.kind].filter(Boolean).join('・')) + '・' + b.n + ' 段</div>';
@@ -315,6 +347,182 @@ function prepByBook() {
   });
   document.getElementById('root').innerHTML = h;
   nav('prep');
+}
+
+
+/* ---------- 現場三件事（觀想・誦念・自問） ---------- */
+function practiceHTML(k) {
+  const p = PR[k]; if (!p) return '';
+  return '<div class="sec">在這裡做三件事<small>觀想・誦念・自問</small></div><div class="do3">' + ['觀想', '誦念', '自問'].filter(x => p[x]).map(x => '<div><b>' + x + '</b><span>' + esc(p[x]) + '</span></div>').join('') + '</div>';
+}
+
+/* ---------- 備：法義（每站的主題、要點、經句、延伸閱讀、教學連結） ---------- */
+function prepDharma(focus) {
+  const list = ST.slice().sort((a, b) => a.lifeOrder - b.lifeOrder).filter(s => TH[s.key]);
+  let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>備・法義</small></div><h1>每一站的法義</h1><p class="sub">每一處聖地適合想的一個主題，附經句與延伸閱讀。先看教理地圖，知道哪個教理在哪一站。</p>';
+  h += prepTabs('dh') + fontSeg();
+  if (!list.length) h += '<div class="bk"><b>這支手機上的資料庫是舊版</b><br>法義、書單、教理地圖在新版資料庫裡。請按畫面下方的「資料更新」；如果你在手機上改過資料，先到「改」頁下載自己的版本。</div>';
+  if (DM.length) {
+    h += '<div class="sec">教理地圖<small>哪個教理在哪一站</small></div><div class="dmap">' + DM.map(r => '<div class="dm"><b>' + esc(r.topic) + '</b><span>' + String(r.stations).split(/\s+/).filter(stOf).map(k => '<a href="#prep/dharma/' + k + '" data-jump="dh_' + k + '">' + stOf(k).name + '</a>').join('、') + '</span><small>' + esc(r.note || '') + '</small></div>').join('') + '</div>';
+  }
+  if (PS.P055) h += '<div class="sec">八大靈塔名號經<small>八處聖地，一句一處</small></div><div class="pn">' + psgHTML('P055') + '</div>';
+  h += '<div class="jump">' + list.map(s => '<a href="#prep/dharma/' + s.key + '" data-jump="dh_' + s.key + '">' + s.name + '</a>').join('') + '</div>';
+  list.forEach(s => {
+    const t = TH[s.key];
+    h += '<h2 class="stn" id="dh_' + s.key + '">' + s.name + '</h2><div class="ev">' + esc(s.en || '') + '・' + esc(s.event) + '</div>';
+    h += '<section class="blk dh"><h3 class="tt">' + esc(t.title) + '</h3>' + (t.intro ? '<p>' + esc(t.intro) + '</p>' : '');
+    if (t.diagram === 'four_truths') h += fourTruths();
+    h += t.pts.map(p => '<div class="tp"><b>' + esc(p.head) + '</b><p>' + esc(p.text) + '</p></div>').join('');
+    if (t.quote) h += '<div class="scr full"><div class="vs"><p>' + esc(t.quote) + '</p></div><cite>' + esc(t.quote_cite || '') + (/CBETA|T\d\d/.test(t.quote_cite || '') ? '。經文依 CBETA 電子佛典，授權 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>' : '') + '</cite></div>';
+    h += '</section>';
+    const rd = RD[s.key] || [];
+    if (rd.length) h += '<section class="blk"><h2><i>讀</i>延伸閱讀</h2><ul class="rdl">' + rd.map(r => '<li><span class="kd">' + esc(r.kind) + '</span><div><b>' + esc(r.title) + '</b>' + (r.ref ? '<small>' + esc(r.ref) + '</small>' : '') + (r.note ? '<p>' + esc(r.note) + '</p>' : '') + '</div></li>').join('') + '</ul></section>';
+    if (s.teach) h += '<section class="blk"><h2><i>教</i>教學連結</h2><p>' + esc(s.teach) + '</p></section>';
+    h += '<p class="more"><a href="#map/' + s.key + '">→ 到' + s.name + '的平面圖與現場三件事</a></p>';
+  });
+  document.getElementById('root').innerHTML = h;
+  nav('prep');
+  if (focus && stOf(focus)) setTimeout(() => { const el = document.getElementById('dh_' + focus); if (el) el.scrollIntoView(); }, 30);
+}
+/* 鹿野苑：四聖諦像醫生看病，處方是八正道 */
+function fourTruths() {
+  const F = [['苦', '診斷', '應遍知'], ['集', '病因', '應斷'], ['滅', '痊癒', '應證'], ['道', '處方', '應修']];
+  const E = [['正見', 0], ['正思惟', 0], ['正語', 1], ['正業', 1], ['正命', 1], ['正精進', 2], ['正念', 2], ['正定', 2]];
+  const C = ['#3f5a4c', '#7f5428', '#8a3b24'], G = ['慧', '戒', '定'];
+  const R = 112, r0 = 34, cx = 140, cy = 140;
+  let w = '';
+  E.forEach(([n, g], i) => {
+    const a0 = (i * 45 - 90 - 22.5) * Math.PI / 180, a1 = (i * 45 - 90 + 22.5) * Math.PI / 180, am = (i * 45 - 90) * Math.PI / 180;
+    const p = (rr, a) => (cx + rr * Math.cos(a)).toFixed(1) + ' ' + (cy + rr * Math.sin(a)).toFixed(1);
+    w += '<path d="M' + p(r0, a0) + ' L' + p(R, a0) + ' A' + R + ' ' + R + ' 0 0 1 ' + p(R, a1) + ' L' + p(r0, a1) + ' A' + r0 + ' ' + r0 + ' 0 0 0 ' + p(r0, a0) + 'Z" fill="' + C[g] + '" fill-opacity="1" stroke="#efe7d4" stroke-width="2"/>';
+    const tx = cx + 76 * Math.cos(am), ty = cy + 76 * Math.sin(am);
+    w += '<text x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '" text-anchor="middle" dominant-baseline="central" fill="#f6efe1" font-size="' + (n.length > 2 ? 13 : 15) + '" font-weight="700" letter-spacing="1">' + n + '</text>';
+  });
+  for (let i = 0; i < 8; i++) { const a = (i * 45 - 90 + 22.5) * Math.PI / 180; w += '<circle cx="' + (cx + (R + 9) * Math.cos(a)).toFixed(1) + '" cy="' + (cy + (R + 9) * Math.sin(a)).toFixed(1) + '" r="3.2" fill="#8a3b24"/>'; }
+  const svg = '<svg viewBox="0 0 280 280" class="ftw" role="img" aria-label="八正道法輪：慧、戒、定"><circle cx="140" cy="140" r="' + (R + 9) + '" fill="none" stroke="#3a2a1c" stroke-width="1.6"/><circle cx="140" cy="140" r="' + (R + 2) + '" fill="none" stroke="#3a2a1c" stroke-width=".8"/>' + w + '<circle cx="140" cy="140" r="' + (r0 - 3) + '" fill="#efe7d4" stroke="#3a2a1c" stroke-width="1.4"/><text x="140" y="140" text-anchor="middle" dominant-baseline="central" fill="#3a2a1c" font-size="14" font-weight="700">八正道</text></svg>';
+  return '<div class="ft4">' + F.map(([a, b, c]) => '<div><b>' + a + '</b><span>' + b + '</span><em>' + c + '</em></div>').join('') + '</div><div class="ftc">' + svg + '<div class="lg">' + G.map((g, i) => '<span><i style="background:' + C[i] + '"></i>' + g + '</span>').join('') + '</div></div>';
+}
+
+/* ---------- 地圖：一張地圖一路放大（資料在 atlas.js） ---------- */
+function loadAtlas() {
+  if (window.ATLAS) return Promise.resolve();
+  if (!loadAtlas.p) loadAtlas.p = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'atlas.js'; sc.onload = ok; sc.onerror = () => { loadAtlas.p = null; no(new Error('atlas.js')); }; document.head.appendChild(sc); });
+  return loadAtlas.p;
+}
+const ATL_DEFS = '<defs><radialGradient id="plain" cx="55%" cy="55%" r="75%"><stop offset="0" stop-color="#f0e7d3"/><stop offset=".7" stop-color="#e7dcc2"/><stop offset="1" stop-color="#ddd0b2"/></radialGradient><pattern id="hills" width="9" height="6" patternUnits="userSpaceOnUse"><rect width="9" height="6" fill="#dccfae"/><path d="M1 5 L3 2 L5 5" fill="none" stroke="#b3a07a" stroke-width=".6"/><path d="M5.5 3 L7 1 L8.5 3" fill="none" stroke="#c4b28c" stroke-width=".5"/></pattern><pattern id="steps" width="1" height=".6" patternUnits="userSpaceOnUse"><rect width="1" height=".6" fill="#d2c19e"/><path d="M0 .58 H1" stroke="#6b5640" stroke-width=".08"/></pattern></defs>';
+/* 總覽頁的小地圖：只畫河流、國界與八站；站名位置避開相鄰的站 */
+const MINI = { sankasya: ['middle', 0, -26], shravasti: ['middle', -12, -26], lumbini: ['middle', 12, -26], kushinagar: ['start', 22, 10], vaishali: ['start', 22, 10], rajgir: ['start', 22, 10], bodhgaya: ['end', -22, 10], sarnath: ['middle', 0, 44] };
+function miniMap() {
+  const A = window.ATLAS, xs = A.st.map(s => s.x), ys = A.st.map(s => s.y);
+  const x0 = Math.min(...xs) - 60, x1 = Math.max(...xs) + 150, y0 = Math.min(...ys) - 62, y1 = Math.max(...ys) + 36;
+  const life = ST.slice().sort((a, b) => a.lifeOrder - b.lifeOrder).map(s => s.key);
+  const mk = A.st.map(s => { const n = life.indexOf(s.k) + 1, S = stOf(s.k); return '<g><circle cx="' + s.x + '" cy="' + s.y + '" r="17" fill="#8a3b24" stroke="#f4efe4" stroke-width="3"/><text x="' + s.x + '" y="' + s.y + '" dy=".36em" text-anchor="middle" fill="#f4efe4" font-size="21" font-weight="700">' + n + '</text><text class="mn" x="' + (s.x + (MINI[s.k] || [0, 0])[1]) + '" y="' + (s.y + (MINI[s.k] || [0, 0, -26])[2]) + '" text-anchor="' + (MINI[s.k] || ['middle'])[0] + '" font-size="30">' + (S ? S.name : '') + '</text></g>'; }).join('');
+  return '<svg class="atl-mini" viewBox="' + x0 + ' ' + y0 + ' ' + (x1 - x0) + ' ' + (y1 - y0) + '" role="img" aria-label="八處聖地在恆河平原上的位置">' + ATL_DEFS + A.world + mk + '</svg>';
+}
+function viewAtlas(focus) {
+  const root = document.getElementById('root');
+  root.innerHTML = '<div class="atl" id="atl"><div class="atl-hd"><small>八處行履・地圖</small><b id="alv">遠看・恆河平原</b></div><div class="wip">地圖讀取中……</div></div>';
+  nav(focus && stOf(focus) ? 'map' : 'home', focus && stOf(focus) ? focus : undefined); document.body.classList.add('atlas-on');
+  loadAtlas().then(() => atlasDraw(focus)).catch(() => { const w = document.querySelector('#atl .wip'); if (w) w.textContent = '地圖讀不到，請連網後再打開一次。'; });
+}
+function atlasDraw(focus) {
+  const A = window.ATLAS, box = document.getElementById('atl'); if (!box) return;
+  const life = ST.slice().sort((a, b) => a.lifeOrder - b.lifeOrder).map(s => s.key);
+  const back = focus && stOf(focus) ? '<a class="atl-bk" href="#map/' + focus + '">← 回到' + stOf(focus).name + '</a>' : '<a class="atl-bk" href="#">← 回總覽</a>';
+  box.innerHTML = '<div class="atl-hd"><small>八處行履・地圖</small><b id="alv"></b>' + back + '</div><svg id="asvg" class="L0">' + ATL_DEFS + '<g id="aw">' + A.world + '</g><g id="as" class="site">' + A.site + '</g></svg>' +
+    '<div class="atl-z"><button id="azi" aria-label="放大">＋</button><button id="azo" aria-label="縮小">－</button><button id="aza" class="t">全圖</button></div>' +
+    '<div class="atl-t"><div class="atl-sc"><span id="asct"></span><i id="ascb"></i></div><button class="chip on" id="atsv">1892 實測圖</button><button class="chip on" id="atpt">點位</button><button class="chip" id="atcr">出處</button></div>' +
+    '<div class="atl-card" id="acard"></div><div class="atl-toast" id="atoast"></div>';
+  const svg = document.getElementById('asvg'), world = document.getElementById('aw'), site = document.getElementById('as');
+  // 站號依佛陀一生
+  world.querySelectorAll('.stn').forEach(g => { const t = g.querySelector('.no'); if (t) t.textContent = life.indexOf(g.dataset.k) + 1; });
+  // 點號依你在平面圖排的順序，和平面圖、卡片一致
+  const ORD = plan.st.bodhgaya ? plan.st.bodhgaya.order : [];
+  site.querySelectorAll('.pt').forEach(g => { const t = g.querySelector('.pn'), n = ORD.indexOf(+g.dataset.id); if (t && n >= 0) t.textContent = n + 1; });
+  const wl = [...world.querySelectorAll('.lb')], sl = [...site.querySelectorAll('.lb')], stns = [...world.querySelectorAll('.stn')], cts = [...world.querySelectorAll('.ct')], pts = [...site.querySelectorAll('.pt')];
+  let Wd = 0, Ht = 0; const st = { cx: 0, cy: 0, s: 1 }; const SMIN = 0.2, SMAX = 90000;
+  const size = () => { const r = svg.getBoundingClientRect(); Wd = r.width || innerWidth; Ht = r.height || innerHeight; };
+  // 全圖：右側留給按鈕，站名多半寫在站的右邊，右邊多留一些
+  const fit = () => { const xs = A.st.map(s => s.x), ys = A.st.map(s => s.y), x0 = Math.min(...xs) - 70, x1 = Math.max(...xs) + 250, y0 = Math.min(...ys) - 70, y1 = Math.max(...ys) + 70;
+    st.s = Math.min((Wd - 64) / (x1 - x0), (Ht - 150) / (y1 - y0)); st.cx = (x0 + x1) / 2 + 32 / st.s; st.cy = (y0 + y1) / 2 - 10 / st.s; };
+  const level = s => (s < 14 ? 0 : s < 350 ? 1 : s < 3500 ? 2 : 3);
+  const LV = ['遠看・恆河平原', '近看・伽耶一帶', '寺區・摩訶菩提寺', '細部・金剛座一帶'];
+  const fk = () => plan.fs || 1;
+  function apply() {
+    if (!svg.isConnected) { cancelAnimationFrame(anim); return; }
+    const s = st.s, ss = s / 1000, k = fk();
+    world.setAttribute('transform', 'translate(' + (Wd / 2 - st.cx * s) + ' ' + (Ht / 2 - st.cy * s) + ') scale(' + s + ')');
+    site.setAttribute('transform', 'translate(' + (Wd / 2 + (A.bx - st.cx) * s) + ' ' + (Ht / 2 + (A.by - st.cy) * s) + ') scale(' + ss + ')');
+    const L = level(s); svg.setAttribute('class', 'L' + L + (s < 1.3 ? ' dense' : '') + (atlasDraw.nos ? ' nosurvey' : '') + (atlasDraw.nop ? ' nopts' : ''));
+    document.getElementById('alv').textContent = LV[L];
+    for (const t of wl) { const z = +t.dataset.s * k / s; t.setAttribute('font-size', z); t.setAttribute('stroke-width', z * 0.28); }
+    for (const t of sl) { const z = +t.dataset.s * k / ss; t.setAttribute('font-size', z); t.setAttribute('stroke-width', z * 0.28); }
+    for (const g of stns) g.querySelector('.sh').setAttribute('r', 12 * Math.min(k, 1.2) / s);
+    for (const c of cts) c.setAttribute('r', 2.6 / s);
+    for (const g of pts) { const r = 14 * Math.min(k, 1.2) / ss; g.querySelector('.pc').setAttribute('r', r); g.querySelector('.ph').setAttribute('r', r * 1.25); g.querySelector('.pn').setAttribute('font-size', r * 1.15); if (g.classList.contains('ap')) g.querySelector('.pc').setAttribute('stroke-width', r * 0.18); }
+    const km = 90 / s, steps = [0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500]; let d = steps[0]; for (const v of steps) if (v <= km) d = v;
+    document.getElementById('ascb').style.width = d * s + 'px'; document.getElementById('asct').textContent = d >= 1 ? d + ' 公里' : Math.round(d * 1000) + ' 公尺';
+  }
+  const clampS = s => Math.max(SMIN, Math.min(SMAX, s));
+  const zoomAt = (px, py, f) => { const s2 = clampS(st.s * f), wx = st.cx + (px - Wd / 2) / st.s, wy = st.cy + (py - Ht / 2) / st.s; st.s = s2; st.cx = wx - (px - Wd / 2) / s2; st.cy = wy - (py - Ht / 2) / s2; apply(); };
+  let anim = 0;
+  const flyTo = (cx, cy, s, ms = 1100) => {
+    cancelAnimationFrame(anim); const a = { ...st }, t0 = performance.now(), l0 = Math.log(a.s), l1 = Math.log(clampS(s));
+    const step = t => { if (!svg.isConnected) return; let k = Math.min(1, (t - t0) / ms); k = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; const sv = Math.exp(l0 + (l1 - l0) * k);
+      const w = Math.abs(l1 - l0) < 1e-6 ? k : (1 / a.s - 1 / sv) / (1 / a.s - 1 / Math.exp(l1)); const kk = isFinite(w) ? Math.min(1, Math.max(0, w)) : k;
+      st.s = sv; st.cx = a.cx + (cx - a.cx) * kk; st.cy = a.cy + (cy - a.cy) * kk; apply(); if (k < 1) anim = requestAnimationFrame(step); };
+    anim = requestAnimationFrame(step);
+  };
+  const toast = t => { const el = document.getElementById('atoast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (el.style.display = 'none'), 2600); };
+  const card = html => { const c = document.getElementById('acard'); c.innerHTML = html; c.classList.toggle('open', !!html); };
+  const openPt = (id, g) => {
+    const p = ptOf('bodhgaya', id); if (!p) return; pts.forEach(x => x.classList.remove('sel')); g.classList.add('sel');
+    const n = plan.st.bodhgaya.order.indexOf(id) + 1;
+    card('<small>菩提伽耶・第 ' + n + ' 點</small><h3>' + esc(p.name) + '</h3><p>' + esc(p.summary) + '</p>' + (A.approx.includes(id) ? '<p class="ap">這一點不在 1892 年的實測圖上，位置是約略標的。</p>' : '') + '<div class="row2"><a class="btn fill" href="#pt/bodhgaya/' + id + '">讀這一點 →</a><button class="btn" data-ax="1">收起來</button></div>');
+  };
+  const openSt = k => {
+    const S = stOf(k); if (!S) return;
+    if (k === 'bodhgaya') { card(''); flyTo(A.bx, A.by, 2600); return; }
+    card('<small>' + (life.indexOf(k) + 1) + '・' + esc(S.event) + '</small><h3>' + esc(S.name) + '</h3>' + (S.line ? '<p>' + esc(S.line) + '</p>' : '') + '<p class="ap">這一站還沒有放大圖，先看平面圖。</p><div class="row2"><a class="btn fill" href="#map/' + k + '">到平面圖 →</a><button class="btn" data-ax="1">收起來</button></div>');
+  };
+  const P = new Map(); let moved = 0, lastTap = 0, pinch = null, downT = 0;
+  svg.addEventListener('pointerdown', e => { svg.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; downT = Date.now(); cancelAnimationFrame(anim); if (P.size === 2) { const [a, b] = [...P.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; } });
+  svg.addEventListener('pointermove', e => { if (!P.has(e.pointerId)) return; const p = P.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (P.size === 1) { st.cx -= dx / st.s; st.cy -= dy / st.s; moved += Math.abs(dx) + Math.abs(dy); p.x = e.clientX; p.y = e.clientY; apply(); }
+    else if (P.size === 2 && pinch && pinch.d > 0) { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = svg.getBoundingClientRect(); zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, d / pinch.d); pinch.d = d; moved += 99; } });
+  const up = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (P.size < 2) pinch = null;
+    if (P.size === 0 && moved < 8 && Date.now() - downT < 400) { const r = svg.getBoundingClientRect(), now = Date.now(); if (now - lastTap < 300) { zoomAt(e.clientX - r.left, e.clientY - r.top, 2.2); lastTap = 0; return; } lastTap = now; tap(e); } };
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  // 點擊：找手指附近 30px 內最近的站或點（圓本身太小，手指不好點中）
+  function tap(e) {
+    const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, L = level(st.s), c = [];
+    const sx = wx => Wd / 2 + (wx - st.cx) * st.s, sy = wy => Ht / 2 + (wy - st.cy) * st.s;
+    if (!atlasDraw.nop && L >= 2) pts.forEach(g => { const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform')); if (m) c.push({ g, pt: 1, x: sx(A.bx) + m[1] * st.s / 1000, y: sy(A.by) + m[2] * st.s / 1000 }); });
+    stns.forEach(g => { if (L >= 2 && g.dataset.k === 'bodhgaya') return; c.push({ g, x: sx(+g.dataset.x), y: sy(+g.dataset.y) }); });
+    c.forEach(o => (o.d = Math.hypot(o.x - x, o.y - y)));
+    const near = c.filter(o => o.d < 30).sort((a, b) => a.d - b.d);
+    if (near.length > 1 && near[0].pt && near[1].pt && Math.hypot(near[0].x - near[1].x, near[0].y - near[1].y) < 28) { zoomAt((near[0].x + near[1].x) / 2, (near[0].y + near[1].y) / 2, 3); return; }
+    const o = near[0];
+    if (o && o.pt) { openPt(+o.g.dataset.id, o.g); return; }
+    if (o) { openSt(o.g.dataset.k); return; }
+    card(''); pts.forEach(x => x.classList.remove('sel'));
+  }
+  box.addEventListener('click', e => { if (e.target.closest('[data-ax]')) { card(''); pts.forEach(x => x.classList.remove('sel')); } });
+  document.getElementById('azi').onclick = () => zoomAt(Wd / 2, Ht / 2, 2);
+  document.getElementById('azo').onclick = () => zoomAt(Wd / 2, Ht / 2, 0.5);
+  document.getElementById('aza').onclick = () => { const a = { ...st }; fit(); const t = { ...st }; Object.assign(st, a); flyTo(t.cx, t.cy, t.s); };
+  const tg = (id, key) => { const b = document.getElementById(id); b.classList.toggle('on', !atlasDraw[key]); b.onclick = () => { atlasDraw[key] = !atlasDraw[key]; b.classList.toggle('on', !atlasDraw[key]); apply(); }; };
+  tg('atsv', 'nos'); tg('atpt', 'nop');
+  size(); fit();
+  const f = A.st.find(s => s.k === focus);
+  if (focus === 'bodhgaya') { st.cx = A.bx; st.cy = A.by; st.s = 2600; }
+  else if (f) { st.cx = f.x; st.cy = f.y; st.s = Math.max(st.s, 2.4); }
+  apply();
+  if (f && focus !== 'bodhgaya') openSt(focus);
+  svg.addEventListener('gesturestart', e => e.preventDefault());
+  document.getElementById('atcr').onclick = () => card('<small>出處</small><h3>這張地圖的資料</h3><p>河流、國界、城市：Natural Earth（公有領域）。</p><p>菩提伽耶寺區：依 Alexander Cunningham 1892 年《Mahabodhi》附圖 Plate XVIII 描繪（公有領域）。</p><p class="ap">虛線圈的點、龍王池，以及伽耶一帶的河道與村子，是約略位置。</p><div class="row2"><button class="btn" data-ax="1">收起來</button></div>');
+  onresize = () => { if (!document.getElementById('asvg')) { onresize = null; return; } size(); apply(); };
 }
 
 
@@ -329,18 +537,24 @@ const TBL = [
   ['sections', '段落內容表', '每點的佛、法、僧、現場、出處'],
   ['stations', '站表', '8 站'],
   ['photos', '照片表', '照片檔名與授權'],
+  ['themes', '法義主題表', '一站一個主題'],
+  ['theme_points', '法義要點表', '每站的法義要點'],
+  ['practice', '現場三件事', '觀想、誦念、自問'],
+  ['readings', '延伸閱讀表', '每站的書單'],
+  ['doctrine_map', '教理地圖', '哪個教理在哪一站'],
   ['help', '欄位說明', '每個欄位是什麼意思'],
 ];
 const tblName = t => (TBL.find(x => x[0] === t) || [t, t])[1];
-const LONG = new Set(['html', 'text', 'summary', 'intro', 'map_note', 'cite_html', 'note', 'meaning']);
+const LONG = new Set(['html', 'text', 'summary', 'intro', 'map_note', 'cite_html', 'note', 'meaning', 'quote', 'quote_cite', 'teach']);
 function editMsg(s, bad) { const e = document.getElementById('emsg'); if (e) { e.textContent = s; e.style.color = bad ? '#a2331f' : '#2f5b4a'; } }
 async function afterChange(msg) { const ok = await saveLocal(); readTables(); editMsg(ok ? msg : '改好了，但這支手機存不下來（可能是無痕模式）。請現在就到「改」頁下載資料庫檔，不然關掉就不見了。', !ok); }
 
 function viewEdit(t, rid) {
   if (t === 'sql') return viewSql();
-  if (t && TBL.some(x => x[0] === t)) return rid ? editRow(t, rid) : editList(t);
+  if (t && TBL.some(x => x[0] === t) && HAS.has(t)) return rid ? editRow(t, rid) : editList(t);
   let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>改・資料庫</small></div><h1>改資料</h1><p class="sub">這個工具的內容都在一個資料庫檔裡。點一張表就能看、改、新增。改的東西先存在這支手機。</p>';
-  h += '<div class="ord">' + TBL.map(([k, n, d]) => '<div class="row st"><a class="stl" href="#edit/' + k + '"><span class="nm">' + n + '<small>' + k + '・' + d + '・' + rows('select count(*) c from ' + k)[0].c + ' 列</small></span></a></div>').join('') + '</div>';
+  h += '<div class="ord">' + TBL.filter(x => HAS.has(x[0])).map(([k, n, d]) => '<div class="row st"><a class="stl" href="#edit/' + k + '"><span class="nm">' + n + '<small>' + k + '・' + d + '・' + rows('select count(*) c from ' + k)[0].c + ' 列</small></span></a></div>').join('') + '</div>';
+  if (TBL.some(x => !HAS.has(x[0]))) h += '<p class="foot">這支手機上的資料庫是舊版，還沒有法義、書單等新表。要看新內容，請按畫面下方的「資料更新」，或到這頁丟掉手機上的修改。</p>';
   h += '<div class="bk"><b>改完之後</b><br>' + (usingLocal ? '這支手機上有你改過的版本。' : '目前用的是網路上的版本，還沒改過。') + '<br><button class="btn fill" id="dl">下載資料庫檔</button><a class="btn" href="#edit/sql" style="display:inline-flex;align-items:center;text-decoration:none">練習查詢</a><a class="btn" href="#help" style="display:inline-flex;align-items:center;text-decoration:none">怎麼改、怎麼上傳</a>' + (usingLocal ? '<br><button class="btn" id="reset">丟掉手機上的修改，用回網路版</button>' : '') + '<p class="vers">工具版本 ' + APPV + (localStorage.getItem(DBDATE) ? '・資料庫 ' + fmtDate(localStorage.getItem(DBDATE)) + ' 版' : '') + '</p></div><p class="foot" id="emsg"></p>';
   document.getElementById('root').innerHTML = h; nav('edit');
   document.getElementById('dl').onclick = () => {
@@ -405,6 +619,7 @@ const EXAMPLES = [
   ['每一站有幾點、幾段經文', "select s.name, count(distinct pt.id) 點數, count(distinct l.passage) 段數\nfrom stations s\nleft join points pt on pt.station = s.key\nleft join passage_links l on l.station = s.key\ngroup by s.key order by s.life_order;"],
   ['還沒有「僧」的點', "select pt.station, pt.id, pt.name from points pt\nwhere not exists (select 1 from sections x where x.station = pt.station and x.point = pt.id and x.grp = '僧');"],
   ['還沒有照片的點', "select station, id, name from points where photo is null or photo = '';"],
+  ['每一站的書單有幾本', "select s.name, r.kind, count(*) 本數\nfrom readings r join stations s on s.key = r.station\ngroup by s.key, r.kind order by s.life_order;"],
   ['每本書被引用幾段', "select s.title, count(*) 段數 from passage_sources ps join sources s on s.id = ps.source group by s.id order by 段數 desc;"],
 ];
 function viewSql() {
@@ -429,7 +644,7 @@ function viewHelp() {
   const h = `<div class="hd"><span>菩提邦印度朝聖</span><small>說明</small></div><h1>怎麼改資料</h1>
 <section class="blk"><h2><i>一</i>資料庫長什麼樣子</h2>
 <p>所有內容都在 <b>data/pilgrim.db</b> 這一個檔裡，裡面有幾張表，用「代號」串起來：</p>
-<ul><li><b>站表</b> stations：8 站，代號如 lumbini</li><li><b>點表</b> points：每站的點，用「站代號＋第幾點」認</li><li><b>書目表</b> sources：一本書一列，代號如 T2087</li><li><b>段落表</b> passages＋<b>段落文字表</b> passage_lines：一段原文，代號如 P001</li><li><b>對應表</b> passage_links：哪一段對到哪一點</li><li><b>段落內容表</b> sections：每點的佛、法、僧、現場</li><li><b>照片表</b> photos：圖檔放在 img 資料夾</li></ul>
+<ul><li><b>站表</b> stations：8 站，代號如 lumbini</li><li><b>點表</b> points：每站的點，用「站代號＋第幾點」認</li><li><b>書目表</b> sources：一本書一列，代號如 T2087</li><li><b>段落表</b> passages＋<b>段落文字表</b> passage_lines：一段原文，代號如 P001</li><li><b>對應表</b> passage_links：哪一段對到哪一點</li><li><b>段落內容表</b> sections：每點的佛、法、僧、現場</li><li><b>照片表</b> photos：圖檔放在 img 資料夾</li><li><b>法義主題表</b> themes＋<b>法義要點表</b> theme_points：每站一個主題</li><li><b>現場三件事</b> practice、<b>延伸閱讀表</b> readings、<b>教理地圖</b> doctrine_map</li></ul>
 <p>例：要加一段義淨的遊記到鹿野苑第 1 點，就是 書目表加一本 → 段落表加一段 → 段落文字表放原文 → 對應表加一列「這段、sarnath、1」。</p></section>
 <section class="blk"><h2><i>二</i>在手機上改</h2><ol>
 <li>到下方「改」頁，點一張表，點一列就能改；「新增一列」加新的。</li>
@@ -467,16 +682,18 @@ function showOffline() {
 function route() {
   const [v, a, b] = hashParts();
   applyRS();
+  document.body.classList.remove('atlas-on');
   if (v === 'map') viewMap(a);
   else if (v === 'pt') viewPoint(a, b);
-  else if (v === 'prep') viewPrep(a);
+  else if (v === 'prep') viewPrep(a, b);
+  else if (v === 'atlas') viewAtlas(a);
   else if (v === 'edit') viewEdit(a, b);
   else if (v === 'help') viewHelp();
   else viewHome();
 }
 document.addEventListener('click', e => {
   const j = e.target.closest('[data-jump]');
-  if (j) { e.preventDefault(); const t = document.getElementById(j.dataset.jump); if (t) t.scrollIntoView({ behavior: 'smooth' }); return; }
+  if (j) { e.preventDefault(); freshNav = false; const t = document.getElementById(j.dataset.jump); if (t) t.scrollIntoView({ behavior: 'smooth' }); return; }
   const b = e.target.closest('button'); if (!b) return;
   const y = scrollY;
   if (b.dataset.rs0) { plan.fs = 1; plan.lh = 1; plan.pg = 1; savePlan(); applyRS(); document.querySelectorAll('input[data-rs]').forEach(i => (i.value = plan[i.dataset.rs])); return; }
@@ -529,7 +746,7 @@ loadAll().then(() => {
    工具本身（畫面、程式）有新版 → 底下出現提示，按「更新」才換。
    資料庫（pilgrim.db）有新版 → 一樣提示；手機上有改過的資料時，先提醒你下載自己的版本。
    沒網路、或檢查失敗，就什麼都不顯示。 */
-const APPV = '2026.12.23b', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
+const APPV = '2026.12.23c', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
 let swReg = null;
 function updBar(html) {
   let b = document.getElementById('upd');
