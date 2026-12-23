@@ -122,7 +122,7 @@ function nav(active, k) {
 const RS = [['fs', '字級', 0.9, 1.7, 0.05], ['lh', '行距', 0.85, 1.4, 0.05], ['pg', '段距', 0.5, 2.5, 0.1]];
 function applyRS() { const s = document.documentElement.style; s.setProperty('--fs', plan.fs); s.setProperty('--lh', plan.lh); s.setProperty('--pg', plan.pg); }
 function fontSeg() {
-  return '<details class="rs"><summary>閱讀設定：字級、行距、段距</summary>' + RS.map(([k, l, mn, mx, st]) =>
+  return '<details class="rs"' + (fontSeg.open ? ' open' : '') + ' ontoggle="fontSeg.open=this.open"><summary>閱讀設定：字級、行距、段距</summary>' + RS.map(([k, l, mn, mx, st]) =>
     '<div class="rsl"><span>' + l + '</span><button data-rs="' + k + '" data-d="-1" aria-label="' + l + '小一點">－</button><input type="range" data-rs="' + k + '" min="' + mn + '" max="' + mx + '" step="' + st + '" value="' + plan[k] + '" aria-label="' + l + '"><button data-rs="' + k + '" data-d="1" aria-label="' + l + '大一點">＋</button></div>').join('') +
     '<button class="btn" data-rs0="1">回到預設</button></details>';
 }
@@ -389,7 +389,7 @@ function editRow(t, rid) {
       else db.run('update ' + t + ' set ' + names.map(n => n + '=?').join(',') + ' where rowid=?', vals.concat([+rid]));
     } catch (e) { editMsg('沒存成：' + e.message + '（多半是代號重複、必填空白，或對不到別張表的代號）', true); return; }
     editDirty = false;
-    if (isNew) history.replaceState(null, '', '#edit/' + t + '/' + newId);
+    if (isNew) { history.replaceState(null, '', '#edit/' + t + '/' + newId); curHash = location.hash; }
     await afterChange('存好了，存在這支手機上。');
   };
   const d = document.getElementById('dlr');
@@ -397,7 +397,7 @@ function editRow(t, rid) {
     if (!confirm('確定刪除這一列？')) return;
     try { db.run('delete from ' + t + ' where rowid=?', [+rid]); }
     catch (e) { editMsg('刪不掉：' + e.message + '（別張表還用到它，要先改那邊）', true); return; }
-    await afterChange('刪掉了。'); location.hash = '#edit/' + t;
+    editDirty = false; await afterChange('刪掉了。'); location.hash = '#edit/' + t;
   };
 }
 const EXAMPLES = [
@@ -503,15 +503,17 @@ document.addEventListener('change', e => {
   if (c.checked) readMark[c.dataset.r] = 1; else delete readMark[c.dataset.r];
   put(RK, readMark); const y = scrollY; route(); scrollTo(0, y);
 });
-const SCR = {}; let curHash = location.hash;
-addEventListener('scroll', () => { SCR[curHash] = scrollY; }, { passive: true });
-let editDirty = false, backing = false;
+/* 返回、前進時回到上次讀到的位置；點連結開新頁一律從頂端開始 */
+const SCR = {}; let curHash = location.hash, freshNav = false;
+addEventListener('scroll', () => { if (!/\/new$/.test(curHash)) SCR[curHash] = scrollY; }, { passive: true });
+document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (a) freshNav = true; }, true);
+let editDirty = false;
 addEventListener('hashchange', () => {
-  if (backing) { backing = false; return; }
-  if (editDirty && !confirm('這一列還沒存，要離開嗎？離開的話剛才打的字會不見。')) { backing = true; history.back(); return; }
+  if (editDirty && !confirm('這一列還沒存，要離開嗎？離開的話剛才打的字會不見。')) { history.replaceState(null, '', curHash); freshNav = false; return; }
   editDirty = false; curHash = location.hash; route();
-  const y = SCR[curHash]; scrollTo(0, y || 0);
+  scrollTo(0, freshNav ? 0 : (SCR[curHash] || 0)); freshNav = false;
 });
+addEventListener('beforeunload', e => { if (editDirty) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- 開始 ---------- */
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
@@ -527,7 +529,7 @@ loadAll().then(() => {
    工具本身（畫面、程式）有新版 → 底下出現提示，按「更新」才換。
    資料庫（pilgrim.db）有新版 → 一樣提示；手機上有改過的資料時，先提醒你下載自己的版本。
    沒網路、或檢查失敗，就什麼都不顯示。 */
-const APPV = '2026.12.23', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
+const APPV = '2026.12.23b', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
 let swReg = null;
 function updBar(html) {
   let b = document.getElementById('upd');

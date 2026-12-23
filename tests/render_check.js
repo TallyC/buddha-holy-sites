@@ -29,7 +29,6 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fail=0;const F=(...a)=>{fai
  }
  // 每張卡片都完整：備課頁每一點都有自己的「讀過了」勾選；段落 html 的 div 要成對
  await go('#prep');const nPts=q('select count(*) n from points')[0].n;const cb=root().querySelectorAll('input[data-r]').length;if(cb!==nPts)F('prep checkboxes',cb,'of',nPts);
- root().querySelectorAll('.pn,.card,.item').forEach(()=>{});
  for(const x of q('select station,point,key,html from sections')){const o=(x.html.match(/<div\b/g)||[]).length,c=(x.html.match(/<\/div>/g)||[]).length;if(o!==c)F('unbalanced div',x.station,x.point,x.key,o,c);}
  for(const t of ['stations','points','sections','sources','passages','passage_lines','passage_sources','passage_links','photos','help']){await go('#edit/'+t);if(!/table|tr|li/.test(root().innerHTML))F('edit list',t);}
  // every button/link on each main page gets a click (no exception)
