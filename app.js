@@ -334,12 +334,12 @@ function viewPrep(a, b) {
 
 /* 備：依書看（從資料庫查：每本書寫到哪些站、哪些點） */
 function prepByBook() {
-  const books = rows("select s.id, s.title, s.author, s.era, s.kind, count(distinct ps.passage) n from sources s join passage_sources ps on ps.source=s.id group by s.id order by s.kind desc, n desc");
+  const books = rows("select s.id, s.title, s.author, s.era, s.kind, s.note, count(distinct ps.passage) n from sources s join passage_sources ps on ps.source=s.id group by s.id order by (s.kind like '%遊記%') desc, s.kind desc, n desc");
   let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>備・依書看</small></div><h1>依書看</h1><p class="sub">同一本書寫到的段落放在一起。這一頁是用資料庫查出來的。</p>';
   h += prepTabs('book') + fontSeg();
   h += '<div class="jump">' + books.map(b => '<a href="#prep/book" data-jump="bk_' + b.id + '">' + esc(b.title) + '（' + b.n + '）</a>').join('') + '</div>';
   books.forEach(b => {
-    h += '<h2 class="stn" id="bk_' + b.id + '">' + esc(b.title) + '</h2><div class="ev">' + esc([b.era, b.author, b.kind].filter(Boolean).join('・')) + '・' + b.n + ' 段</div>';
+    h += '<h2 class="stn" id="bk_' + b.id + '">' + esc(b.title) + (b.note ? '<small>（' + esc(b.note) + '）</small>' : '') + '</h2><div class="ev">' + esc([b.era, b.author, b.kind].filter(Boolean).join('・')) + '・' + b.n + ' 段</div>';
     rows("select distinct p.id, p.where_text from passages p join passage_sources ps on ps.passage=p.id where ps.source=? order by p.where_text", [b.id]).forEach(ps => {
       const at = rows("select l.station, l.point, st.name sn, pt.name pn from passage_links l join stations st on st.key=l.station join points pt on pt.station=l.station and pt.id=l.point where l.passage=? order by st.life_order, l.point", [ps.id]);
       h += '<div class="pn"><h3>' + at.map(x => '<a href="#pt/' + x.station + '/' + x.point + '">' + esc(x.sn) + '・' + esc(x.pn) + '</a>').join('　') + '</h3>' + psgHTML(ps.id) + '</div>';
