@@ -13,6 +13,7 @@
 | `data/pilgrim.db` | **資料庫**（SQLite），所有文字內容都在這裡 |
 | `img/` | 照片與平面圖，依站分資料夾 |
 | `lib/` | 讀資料庫用的 sql.js（MIT 授權） |
+| `tools/mapgen/` | 地圖 atlas.js 的產生程式與 OpenStreetMap 衍生資料（ODbL） |
 | `sw.js`、`manifest.webmanifest`、`icon*.png`、`icon.svg`、`favicon.png` | 離線與主畫面圖示（佛足：腳底三點加五趾，合為八處） |
 
 ## 資料庫裡有哪些表
@@ -59,3 +60,6 @@
 - 經文出自 CBETA 中華電子佛典協會，CC BY-NC-SA 4.0。
 - 照片的作者與授權見照片表。
 - sql.js：MIT，見 `lib/sql.js-LICENSE`。
+- 地圖寺區與周邊：© OpenStreetMap contributors，ODbL 1.0，<https://www.openstreetmap.org/copyright>；產生程式與衍生資料見 `tools/mapgen`。
+- 地圖的河流、國界、城市：Natural Earth（公有領域）。
+- 菩提伽耶舊圖：Cunningham 1892《Mahabodhi》Plate XVIII（公有領域）。

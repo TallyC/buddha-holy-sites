@@ -249,7 +249,7 @@ body.atlas-on .wrap{padding-bottom:0}
 #asvg.nosurvey .survey{display:none}#asvg.nopts .pt{display:none}
 #asvg.L2 .stn[data-k=bodhgaya],#asvg.L3 .stn[data-k=bodhgaya]{display:none}
 
-.atl-osm{margin-left:auto;align-self:flex-end;font:500 10.5px var(--sans);color:var(--wood);background:rgba(239,231,212,.85);padding:2px 6px;pointer-events:none}.atl-osm[hidden]{display:none}
+.atl-osm{margin-left:auto;align-self:flex-end;pointer-events:auto;text-decoration:none;font:500 10.5px var(--sans);color:var(--wood);background:rgba(239,231,212,.85);padding:2px 6px}.atl-osm[hidden]{display:none}
 /* 七站寺區與周邊（OpenStreetMap）：線寬用螢幕像素，放大縮小都清楚 */
 #asvg .s-ground{fill:#ece2cb}
 #asvg .s-town{fill:#e0d2b4;opacity:.7}
@@ -269,7 +269,7 @@ body.atlas-on .wrap{padding-bottom:0}
 #asvg:not(.fine) .s-bld,#asvg:not(.fine) .s-path,#asvg:not(.fine) .s-wall{display:none}
 /* 經文框「日光」：在陽光下改成淺底深字 */
 .scr.full{position:relative}
-.sunb{position:absolute;top:8px;right:10px;min-height:32px;padding:2px 10px;border:1px solid rgba(227,184,120,.6);background:transparent;color:#e3b878;font:600 13px var(--sans);letter-spacing:.1em;border-radius:3px;cursor:pointer}
+.sunb{position:absolute;top:6px;right:8px;min-height:44px;min-width:48px;padding:2px 10px;border:1px solid rgba(227,184,120,.6);background:transparent;color:#e3b878;font:600 13px var(--sans);letter-spacing:.1em;border-radius:3px;cursor:pointer}
 .sunb[aria-pressed=true]{background:#8a3b24;border-color:#8a3b24;color:#f6efe0}
 .sun .scr{background:#f7f0e1;color:#2a2016;border-top-color:#c9a46a;border-bottom-color:#c9a46a}
 .sun .scr.full p,.sun .scr q{color:#2a2016}
@@ -277,3 +277,5 @@ body.atlas-on .wrap{padding-bottom:0}
 .sun .scr.full .vt{border-color:#8a3b24;color:#8a3b24}
 .sun .sunb[aria-pressed=true]{background:#8a3b24;color:#f7f0e1}
 .scr.full .vs:first-of-type{padding-right:64px}
+
+#asvg .pt.grp .pc{fill:#5b4a3a}

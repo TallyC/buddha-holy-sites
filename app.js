@@ -434,7 +434,7 @@ function atlasDraw(focus) {
   const back = focus && stOf(focus) ? '<a class="atl-bk" href="#map/' + focus + '">← 回到' + stOf(focus).name + '</a>' : '<a class="atl-bk" href="#">← 回總覽</a>';
   box.innerHTML = '<div class="atl-hd"><small>八處行履・地圖</small><b id="alv"></b>' + back + '</div><svg id="asvg" class="L0">' + ATL_DEFS + '<g id="aw">' + A.world + '</g>' + SITES.map(z => '<g id="' + (z.k === 'bodhgaya' ? 'as' : 'as-' + z.k) + '" class="site" data-k="' + z.k + '" style="display:none"></g>').join('') + '</svg>' +
     '<div class="atl-z"><button id="azi" aria-label="放大">＋</button><button id="azo" aria-label="縮小">－</button><button id="aza" class="t">全圖</button></div>' +
-    '<div class="atl-t"><div class="atl-sc"><span id="asct"></span><i id="ascb"></i></div><button class="chip on" id="atsv">1892 實測圖</button><button class="chip on" id="atpt">點位</button><button class="chip" id="atcr">出處</button><span class="atl-osm" id="aosm">© OpenStreetMap contributors</span></div>' +
+    '<div class="atl-t"><div class="atl-sc"><span id="asct"></span><i id="ascb"></i></div><button class="chip on" id="atsv">1892 實測圖</button><button class="chip on" id="atpt">點位</button><button class="chip" id="atcr">出處</button><a class="atl-osm" id="aosm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>' +
     '<div class="atl-card" id="acard"></div><div class="atl-toast" id="atoast"></div>';
   const svg = document.getElementById('asvg'), world = document.getElementById('aw');
   // 一站的寺區圖第一次要顯示時才放進頁面，手機比較不吃力
@@ -469,7 +469,8 @@ function atlasDraw(focus) {
       const d = Math.hypot(z.bx - st.cx, z.by - st.cy); if (d < nd) { nd = d; near = z; } }
     for (const g of stns) { const z = siteOf(g.dataset.k); g.style.display = z && z.on ? 'none' : ''; }
     const L = level(s); svg.setAttribute('class', 'L' + L + (s < 1.3 ? ' dense' : '') + (s >= 300 ? ' fine' : '') + (atlasDraw.nos ? ' nosurvey' : '') + (atlasDraw.nop ? ' nopts' : ''));
-    document.getElementById('alv').textContent = L === 0 ? '遠看・恆河平原' : near && near.on ? (L === 3 ? '細部・' : '寺區・') + nameOf(near.k) : '近看・' + (near && nd < 60 ? nameOf(near.k) + '一帶' : '恆河平原');
+    const lvT = L === 0 ? '遠看・恆河平原' : near && near.on ? (L === 3 ? '細部・' : '寺區・') + nameOf(near.k) : '近看・' + (near && nd < 60 ? nameOf(near.k) + '一帶' : '恆河平原');
+    const alv = document.getElementById('alv'); if (alv.textContent !== lvT) alv.textContent = lvT;
     document.getElementById('aosm').hidden = L < 1 && !SITES.some(z => z.on);
     const on = SITES.map(z => z.on ? 1 : 0).join(''); if (s === lastS && k === lastK && on === lastOn) return; lastS = s; lastK = k; lastOn = on;
     for (const t of wl) { const z = +t.dataset.s * k / s; t.setAttribute('font-size', z); t.setAttribute('stroke-width', z * 0.28); }
@@ -477,11 +478,18 @@ function atlasDraw(focus) {
     for (const g of stns) g.querySelector('.sh').setAttribute('r', 12 * Math.min(k, 1.2) / s);
     for (const c of cts) c.setAttribute('r', 2.6 / s);
     for (const g of SITES.flatMap(z => z.on ? z.pts : [])) { const r = 14 * Math.min(k, 1.2) / ss; g.querySelector('.pc').setAttribute('r', r); g.querySelector('.ph').setAttribute('r', r * 1.25); g.querySelector('.pn').setAttribute('font-size', r * 1.15); if (g.classList.contains('ap')) { const c = g.querySelector('.pc'); c.setAttribute('stroke-width', r * 0.18); c.setAttribute('stroke-dasharray', r * 0.5 + ' ' + r * 0.32); } }
+    // 擠在一起的點合成一顆，標上號碼範圍；點一下會放大分開
+    for (const z of SITES) { if (!z.on) continue; const v = z.pts.map(g => { const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform')), t = g.querySelector('.pn'); if (!g.dataset.n) g.dataset.n = t.textContent; return { g, x: +m[1] * ss, y: +m[2] * ss, n: +g.dataset.n }; }).sort((p, q) => p.n - q.n);
+      const used = new Set(); for (const p of v) { if (used.has(p)) continue; const grp = v.filter(q => !used.has(q) && Math.hypot(q.x - p.x, q.y - p.y) < 24 * Math.min(k, 1.2)); grp.forEach(q => used.add(q));
+        const t = p.g.querySelector('.pn'), ns = grp.map(q => q.n).sort((x, y) => x - y), r = 14 * Math.min(k, 1.2) / ss;
+        if (grp.length > 1) { p.g.classList.add('grp'); t.textContent = ns.every((x, i) => !i || x === ns[i - 1] + 1) ? ns[0] + '–' + ns[ns.length - 1] : ns.join(','); t.setAttribute('font-size', r * (t.textContent.length > 3 ? 0.62 : 0.8)); p.g.querySelector('.pc').setAttribute('r', r * 1.15); }
+        else { p.g.classList.remove('grp'); t.textContent = p.g.dataset.n; }
+        p.g.style.display = ''; grp.slice(1).forEach(q => { q.g.style.display = 'none'; q.g.classList.remove('grp'); q.g.querySelector('.pn').textContent = q.g.dataset.n; }); } }
     const km = 90 / s, steps = [0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500]; let d = steps[0]; for (const v of steps) if (v <= km) d = v;
     document.getElementById('ascb').style.width = d * s + 'px'; document.getElementById('asct').textContent = d >= 1 ? d + ' 公里' : Math.round(d * 1000) + ' 公尺';
   }
   const clampS = s => Math.max(SMIN, Math.min(SMAX, s));
-  const zoomAt = (px, py, f) => { const s2 = clampS(st.s * f), wx = st.cx + (px - Wd / 2) / st.s, wy = st.cy + (py - Ht / 2) / st.s; st.s = s2; st.cx = wx - (px - Wd / 2) / s2; st.cy = wy - (py - Ht / 2) / s2; apply(); };
+  const zoomAt = (px, py, f, lazy) => { const s2 = clampS(st.s * f), wx = st.cx + (px - Wd / 2) / st.s, wy = st.cy + (py - Ht / 2) / st.s; st.s = s2; st.cx = wx - (px - Wd / 2) / s2; st.cy = wy - (py - Ht / 2) / s2; if (lazy) req(); else apply(); };
   let anim = 0;
   const flyTo = (cx, cy, s, ms = 1100) => {
     cancelAnimationFrame(anim); const a = { ...st }, t0 = performance.now(), l0 = Math.log(a.s), l1 = Math.log(clampS(s));
@@ -507,21 +515,22 @@ function atlasDraw(focus) {
   svg.addEventListener('pointerdown', e => { svg.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; downT = Date.now(); cancelAnimationFrame(anim); if (P.size === 2) { const [a, b] = [...P.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; } });
   svg.addEventListener('pointermove', e => { if (!P.has(e.pointerId)) return; const p = P.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
     if (P.size === 1) { st.cx -= dx / st.s; st.cy -= dy / st.s; moved += Math.abs(dx) + Math.abs(dy); p.x = e.clientX; p.y = e.clientY; req(); }
-    else if (P.size === 2 && pinch && pinch.d > 0) { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = svg.getBoundingClientRect(); zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, d / pinch.d); pinch.d = d; moved += 99; } });
+    else if (P.size === 2 && pinch && pinch.d > 0) { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = svg.getBoundingClientRect(); zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, d / pinch.d, 1); pinch.d = d; moved += 99; } });
   const up = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (P.size < 2) pinch = null;
     if (P.size === 0 && moved < 8 && Date.now() - downT < 400) { const r = svg.getBoundingClientRect(), now = Date.now(); if (now - lastTap < 300) { zoomAt(e.clientX - r.left, e.clientY - r.top, 2.2); lastTap = 0; return; } lastTap = now; tap(e); } };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
-  svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015), 1); }, { passive: false });
   // 點擊：找手指附近 30px 內最近的站或點（圓本身太小，手指不好點中）
   function tap(e) {
     const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, L = level(st.s), c = [];
     const sx = wx => Wd / 2 + (wx - st.cx) * st.s, sy = wy => Ht / 2 + (wy - st.cy) * st.s;
-    if (!atlasDraw.nop) SITES.forEach(z => { if (z.on) z.pts.forEach(g => { const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform')); if (m) c.push({ g, pt: 1, x: sx(z.bx) + m[1] * st.s / 1000, y: sy(z.by) + m[2] * st.s / 1000 }); }); });
+    if (!atlasDraw.nop) SITES.forEach(z => { if (z.on) z.pts.forEach(g => { if (g.style.display === 'none') return; const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform')); if (m) c.push({ g, pt: 1, x: sx(z.bx) + m[1] * st.s / 1000, y: sy(z.by) + m[2] * st.s / 1000 }); }); });
     stns.forEach(g => { const z = siteOf(g.dataset.k); if (z && z.on) return; c.push({ g, x: sx(+g.dataset.x), y: sy(+g.dataset.y) }); });
     c.forEach(o => (o.d = Math.hypot(o.x - x, o.y - y)));
     const near = c.filter(o => o.d < 30).sort((a, b) => a.d - b.d);
     if (near.length > 1 && near[0].pt && near[1].pt && Math.hypot(near[0].x - near[1].x, near[0].y - near[1].y) < 28) { zoomAt((near[0].x + near[1].x) / 2, (near[0].y + near[1].y) / 2, 3); return; }
     const o = near[0];
+    if (o && o.pt && o.g.classList.contains('grp')) { zoomAt(o.x, o.y, 3); return; }
     if (o && o.pt) { openPt(+o.g.dataset.id, o.g); return; }
     if (o) { openSt(o.g.dataset.k); return; }
     card(''); pts.forEach(x => x.classList.remove('sel'));
@@ -541,7 +550,7 @@ function atlasDraw(focus) {
   apply();
   if (f && !fz) openSt(focus);
   svg.addEventListener('gesturestart', e => e.preventDefault());
-  document.getElementById('atcr').onclick = () => card('<small>出處</small><h3>這張地圖的資料</h3><p>河流、國界、城市：Natural Earth（公有領域）。</p><p>菩提伽耶寺區：依 Alexander Cunningham 1892 年《Mahabodhi》附圖 Plate XVIII 描繪（公有領域）。</p><p>菩提伽耶大塔中心、阿尼密沙塔、寶屋、目支鄰陀龍王池、今日正門、今日寺區範圍，寺區周邊的建築、圍牆、道路、步道、綠地，伽耶一帶的尼連禪河與帕古河河床、池塘、主要道路、鐵路、聚落，蘇耶妲塔、毗濕奴足跡寺、前正覺山；其他七站的寺區與周邊（建築、道路、水池、河流、林地）和大部分點位：© OpenStreetMap contributors，依 ODbL 1.0 授權（openstreetmap.org/copyright）。</p><p>各點的依據寫在點的卡片裡。虛線圈的點是約略位置；找不到可靠位置的點（拘尸那羅的須跋、舍衛城的提婆達多陷地獄處、毘舍離的庵羅女園）地圖上不標。</p><p class="ap">1892 年的圖和今天的地圖有幾公尺的差，菩提樹照舊圖畫。</p><div class="row2"><button class="btn" data-ax="1">收起來</button></div>');
+  document.getElementById('atcr').onclick = () => card('<small>出處</small><h3>這張地圖的資料</h3><p>河流、國界、城市：Natural Earth（公有領域）。</p><p>菩提伽耶寺區：依 Alexander Cunningham 1892 年《Mahabodhi》附圖 Plate XVIII 描繪（公有領域）。</p><p>菩提伽耶大塔中心、阿尼密沙塔、寶屋、目支鄰陀龍王池、今日正門、今日寺區範圍，寺區周邊的建築、圍牆、道路、步道、綠地，伽耶一帶的尼連禪河與帕古河河床、池塘、主要道路、鐵路、聚落，牧羊女塔、毘濕奴足跡寺、前正覺山；其他七站的寺區與周邊（建築、道路、水池、河流、林地）和大部分點位：© OpenStreetMap contributors，依 ODbL 1.0 授權（<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a>），資料在 2026 年 12 月下載；把它畫成地圖的程式放在 GitHub 的 tools/mapgen。</p><p>各點的依據寫在點的卡片裡。虛線圈的點是約略位置；找不到可靠位置的點（拘尸那羅的須跋、舍衛城的提婆達多陷地獄處、毘舍離的庵羅女園）地圖上不標。幾個點擠在一起時會合成一顆，標「1–4」這樣的號碼，點一下就放大分開。</p><p class="ap">1892 年的圖和今天的地圖有幾公尺的差，菩提樹照舊圖畫。</p><div class="row2"><button class="btn" data-ax="1">收起來</button></div>');
   onresize = () => { if (!document.getElementById('asvg')) { onresize = null; return; } size(); apply(); };
 }
 
@@ -767,7 +776,7 @@ loadAll().then(() => {
    工具本身（畫面、程式）有新版 → 底下出現提示，按「更新」才換。
    資料庫（pilgrim.db）有新版 → 一樣提示；手機上有改過的資料時，先提醒你下載自己的版本。
    沒網路、或檢查失敗，就什麼都不顯示。 */
-const APPV = '2026.12.24a', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
+const APPV = '2026.12.25a', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
 let swReg = null;
 function updBar(html) {
   let b = document.getElementById('upd');

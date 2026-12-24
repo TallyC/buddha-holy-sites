@@ -49,6 +49,10 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fail=0;const F=(...a)=>{fai
  await go('#atlas');await sleep(50);{const sv=w.document.getElementById('asvg');if(!sv)F('atlas svg missing');else{if(sv.querySelectorAll('.stn').length!==8)F('atlas stations',sv.querySelectorAll('.stn').length);if(!/^L0/.test(sv.getAttribute('class')))F('atlas level',sv.getAttribute('class'));}}
  await go('#atlas/bodhgaya');await sleep(50);{const sv=w.document.getElementById('asvg');if(!sv||!/^L2/.test(sv.getAttribute('class')))F('atlas bodhgaya level',sv&&sv.getAttribute('class'));
   const ids=[...w.document.querySelectorAll('#as .pt')].map(g=>+g.dataset.id).sort((a,b)=>a-b);const want=q("select id from points where station='bodhgaya' order by id").map(r=>r.id);if(String(ids)!==String(want))F('atlas points',ids,want);}
+ // 每一點的出處清單要各自不同（防止整站被同一份蓋掉）
+ for(const st of q("select key from stations").map(r=>r.key)){const n=q("select count(distinct html) d,count(*) c from sections where station=? and key='src'",[st])[0];if(n.c>2&&n.d<n.c-1)F('src overwritten',st,n.d,n.c);
+  const s2=q("select count(distinct html) d,count(*) c from sections where station=? and key='story'",[st])[0];if(s2.c>2&&s2.d<s2.c-1)F('story overwritten',st,s2.d,s2.c);}
+ await go('#atlas/lumbini');await sleep(30);if(!w.document.querySelector('#as-lumbini .pt.grp'))F('atlas cluster missing');
  // 其他七站：放大到該站時寺區圖要出現，點數＝資料庫的點扣掉地圖上不標的點
  for(const k of Object.keys(w.ATLAS.sites||{})){await go('#atlas/'+k);await sleep(30);const g=w.document.getElementById('as-'+k);if(!g){F('atlas site missing',k);continue;}
   if(g.style.display!=='inline')F('atlas site hidden',k,g.style.display);
