@@ -428,41 +428,55 @@ function viewAtlas(focus) {
 function atlasDraw(focus) {
   const A = window.ATLAS, box = document.getElementById('atl'); if (!box) return;
   const life = ST.slice().sort((a, b) => a.lifeOrder - b.lifeOrder).map(s => s.key);
+  // 每一站一塊寺區圖（公尺）；菩提伽耶另有 1892 年實測圖
+  const SITES = [{ k: 'bodhgaya', bx: A.bx, by: A.by, svg: A.site, approx: A.approx, src: A.src || {}, ext: [-0.08, -0.12, 0.07, 0.2] }]
+    .concat(Object.keys(A.sites || {}).map(k => Object.assign({ k }, A.sites[k])));
   const back = focus && stOf(focus) ? '<a class="atl-bk" href="#map/' + focus + '">← 回到' + stOf(focus).name + '</a>' : '<a class="atl-bk" href="#">← 回總覽</a>';
-  box.innerHTML = '<div class="atl-hd"><small>八處行履・地圖</small><b id="alv"></b>' + back + '</div><svg id="asvg" class="L0">' + ATL_DEFS + '<g id="aw">' + A.world + '</g><g id="as" class="site">' + A.site + '</g></svg>' +
+  box.innerHTML = '<div class="atl-hd"><small>八處行履・地圖</small><b id="alv"></b>' + back + '</div><svg id="asvg" class="L0">' + ATL_DEFS + '<g id="aw">' + A.world + '</g>' + SITES.map(z => '<g id="' + (z.k === 'bodhgaya' ? 'as' : 'as-' + z.k) + '" class="site" data-k="' + z.k + '" style="display:none"></g>').join('') + '</svg>' +
     '<div class="atl-z"><button id="azi" aria-label="放大">＋</button><button id="azo" aria-label="縮小">－</button><button id="aza" class="t">全圖</button></div>' +
     '<div class="atl-t"><div class="atl-sc"><span id="asct"></span><i id="ascb"></i></div><button class="chip on" id="atsv">1892 實測圖</button><button class="chip on" id="atpt">點位</button><button class="chip" id="atcr">出處</button><span class="atl-osm" id="aosm">© OpenStreetMap contributors</span></div>' +
     '<div class="atl-card" id="acard"></div><div class="atl-toast" id="atoast"></div>';
-  const svg = document.getElementById('asvg'), world = document.getElementById('aw'), site = document.getElementById('as');
+  const svg = document.getElementById('asvg'), world = document.getElementById('aw');
+  // 一站的寺區圖第一次要顯示時才放進頁面，手機比較不吃力
+  const fill = z => { if (z.done) return; z.done = 1; z.g.innerHTML = z.svg; z.sl = [...z.g.querySelectorAll('.lb')]; z.pts = [...z.g.querySelectorAll('.pt')];
+    const ORD = plan.st[z.k] ? plan.st[z.k].order : []; z.pts.forEach(g => { const t = g.querySelector('.pn'), n = ORD.indexOf(+g.dataset.id); if (t && n >= 0) t.textContent = n + 1; }); };
+  SITES.forEach(z => { z.g = document.getElementById(z.k === 'bodhgaya' ? 'as' : 'as-' + z.k); z.sl = []; z.pts = []; });
+  const siteOf = k => SITES.find(z => z.k === k);
   // 站號依佛陀一生
   world.querySelectorAll('.stn').forEach(g => { const t = g.querySelector('.no'); if (t) t.textContent = life.indexOf(g.dataset.k) + 1; });
   // 點號依你在平面圖排的順序，和平面圖、卡片一致
-  const ORD = plan.st.bodhgaya ? plan.st.bodhgaya.order : [];
-  site.querySelectorAll('.pt').forEach(g => { const t = g.querySelector('.pn'), n = ORD.indexOf(+g.dataset.id); if (t && n >= 0) t.textContent = n + 1; });
-  const wl = [...world.querySelectorAll('.lb')], sl = [...site.querySelectorAll('.lb')], stns = [...world.querySelectorAll('.stn')], cts = [...world.querySelectorAll('.ct')], pts = [...site.querySelectorAll('.pt')];
+  const wl = [...world.querySelectorAll('.lb')], stns = [...world.querySelectorAll('.stn')], cts = [...world.querySelectorAll('.ct')], pts = { forEach: f => SITES.forEach(z => z.pts.forEach(f)) };
   let Wd = 0, Ht = 0; const st = { cx: 0, cy: 0, s: 1 }; const SMIN = 0.2, SMAX = 90000;
   const size = () => { const r = svg.getBoundingClientRect(); Wd = r.width || innerWidth; Ht = r.height || innerHeight; };
   // 全圖：右側留給按鈕，站名多半寫在站的右邊，右邊多留一些
   const fit = () => { const xs = A.st.map(s => s.x), ys = A.st.map(s => s.y), x0 = Math.min(...xs) - 70, x1 = Math.max(...xs) + 250, y0 = Math.min(...ys) - 70, y1 = Math.max(...ys) + 70;
     st.s = Math.min((Wd - 64) / (x1 - x0), (Ht - 150) / (y1 - y0)); st.cx = (x0 + x1) / 2 + 32 / st.s; st.cy = (y0 + y1) / 2 - 10 / st.s; };
   const level = s => (s < 14 ? 0 : s < 350 ? 1 : s < 3500 ? 2 : 3);
-  const LV = ['遠看・恆河平原', '近看・伽耶一帶', '寺區・摩訶菩提寺', '細部・金剛座一帶'];
+  // 一站的全部點放進畫面要多大；放大到它的三分之一就開始顯示這一站的寺區圖
+  const siteFit = z => { const e = z.ext, w = Math.max(e[2] - e[0], 0.12) + 0.1, h = Math.max(e[3] - e[1], 0.12) + 0.1; return { cx: z.bx + (e[0] + e[2]) / 2, cy: z.by + (e[1] + e[3]) / 2, s: Math.min((Wd - 60) / w, (Ht - 190) / h, 6000) }; };
+  const minS = z => (z.k === 'bodhgaya' ? 350 : Math.min(350, siteFit(z).s * 0.3));
+  const nameOf = k => (stOf(k) || {}).name || '';
   const fk = () => plan.fs || 1;
-  let lastS = 0, lastK = 0, raf = 0;
+  let lastS = 0, lastK = 0, lastOn = '', raf = 0;
   const req = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; apply(); }); };
   function apply() {
     if (!svg.isConnected) { cancelAnimationFrame(anim); return; }
     const s = st.s, ss = s / 1000, k = fk();
     world.setAttribute('transform', 'translate(' + (Wd / 2 - st.cx * s) + ' ' + (Ht / 2 - st.cy * s) + ') scale(' + s + ')');
-    site.setAttribute('transform', 'translate(' + (Wd / 2 + (A.bx - st.cx) * s) + ' ' + (Ht / 2 + (A.by - st.cy) * s) + ') scale(' + ss + ')');
-    const L = level(s); svg.setAttribute('class', 'L' + L + (s < 1.3 ? ' dense' : '') + (atlasDraw.nos ? ' nosurvey' : '') + (atlasDraw.nop ? ' nopts' : ''));
-    document.getElementById('alv').textContent = LV[L]; document.getElementById('aosm').hidden = L < 1;
-    if (s === lastS && k === lastK) return; lastS = s; lastK = k;
+    let near = null, nd = 1e9;
+    const vr = Math.hypot(Wd, Ht) / s / 2;
+    for (const z of SITES) { z.on = s >= minS(z) && Math.hypot(z.bx - st.cx, z.by - st.cy) < vr + (z.k === 'lumbini' ? 30 : 4); if (z.on) fill(z); z.g.setAttribute('transform', 'translate(' + (Wd / 2 + (z.bx - st.cx) * s) + ' ' + (Ht / 2 + (z.by - st.cy) * s) + ') scale(' + ss + ')'); z.g.style.display = z.on ? 'inline' : 'none';
+      const d = Math.hypot(z.bx - st.cx, z.by - st.cy); if (d < nd) { nd = d; near = z; } }
+    for (const g of stns) { const z = siteOf(g.dataset.k); g.style.display = z && z.on ? 'none' : ''; }
+    const L = level(s); svg.setAttribute('class', 'L' + L + (s < 1.3 ? ' dense' : '') + (s >= 300 ? ' fine' : '') + (atlasDraw.nos ? ' nosurvey' : '') + (atlasDraw.nop ? ' nopts' : ''));
+    document.getElementById('alv').textContent = L === 0 ? '遠看・恆河平原' : near && near.on ? (L === 3 ? '細部・' : '寺區・') + nameOf(near.k) : '近看・' + (near && nd < 60 ? nameOf(near.k) + '一帶' : '恆河平原');
+    document.getElementById('aosm').hidden = L < 1 && !SITES.some(z => z.on);
+    const on = SITES.map(z => z.on ? 1 : 0).join(''); if (s === lastS && k === lastK && on === lastOn) return; lastS = s; lastK = k; lastOn = on;
     for (const t of wl) { const z = +t.dataset.s * k / s; t.setAttribute('font-size', z); t.setAttribute('stroke-width', z * 0.28); }
-    for (const t of sl) { const z = +t.dataset.s * k / ss; t.setAttribute('font-size', z); t.setAttribute('stroke-width', z * 0.28); }
+    for (const t of SITES.flatMap(z => z.on ? z.sl : [])) { const z = +t.dataset.s * k / ss; t.setAttribute('font-size', z); t.setAttribute('stroke-width', z * 0.28); }
     for (const g of stns) g.querySelector('.sh').setAttribute('r', 12 * Math.min(k, 1.2) / s);
     for (const c of cts) c.setAttribute('r', 2.6 / s);
-    for (const g of pts) { const r = 14 * Math.min(k, 1.2) / ss; g.querySelector('.pc').setAttribute('r', r); g.querySelector('.ph').setAttribute('r', r * 1.25); g.querySelector('.pn').setAttribute('font-size', r * 1.15); if (g.classList.contains('ap')) g.querySelector('.pc').setAttribute('stroke-width', r * 0.18); }
+    for (const g of SITES.flatMap(z => z.on ? z.pts : [])) { const r = 14 * Math.min(k, 1.2) / ss; g.querySelector('.pc').setAttribute('r', r); g.querySelector('.ph').setAttribute('r', r * 1.25); g.querySelector('.pn').setAttribute('font-size', r * 1.15); if (g.classList.contains('ap')) { const c = g.querySelector('.pc'); c.setAttribute('stroke-width', r * 0.18); c.setAttribute('stroke-dasharray', r * 0.5 + ' ' + r * 0.32); } }
     const km = 90 / s, steps = [0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500]; let d = steps[0]; for (const v of steps) if (v <= km) d = v;
     document.getElementById('ascb').style.width = d * s + 'px'; document.getElementById('asct').textContent = d >= 1 ? d + ' 公里' : Math.round(d * 1000) + ' 公尺';
   }
@@ -479,13 +493,14 @@ function atlasDraw(focus) {
   const toast = t => { const el = document.getElementById('atoast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (el.style.display = 'none'), 2600); };
   const card = html => { const c = document.getElementById('acard'); c.innerHTML = html; c.classList.toggle('open', !!html); };
   const openPt = (id, g) => {
-    const p = ptOf('bodhgaya', id); if (!p) return; pts.forEach(x => x.classList.remove('sel')); g.classList.add('sel');
-    const n = plan.st.bodhgaya.order.indexOf(id) + 1;
-    card('<small>菩提伽耶・第 ' + n + ' 點</small><h3>' + esc(p.name) + '</h3><p>' + esc(p.summary) + '</p>' + (A.src && A.src[id] ? '<p class="ap' + (A.approx.includes(id) ? '' : ' ok') + '">' + esc(A.src[id]) + '</p>' : '') + '<div class="row2"><a class="btn fill" href="#pt/bodhgaya/' + id + '">讀這一點 →</a><button class="btn" data-ax="1">收起來</button></div>');
+    const k = g.closest('.site').dataset.k, z = siteOf(k), p = ptOf(k, id); if (!p) return; pts.forEach(x => x.classList.remove('sel')); g.classList.add('sel');
+    const n = plan.st[k].order.indexOf(id) + 1, sc = z.src && z.src[id];
+    card('<small>' + esc(nameOf(k)) + '・第 ' + n + ' 點</small><h3>' + esc(p.name) + '</h3><p>' + esc(p.summary) + '</p>' + (sc ? '<p class="ap' + (z.approx.includes(id) ? '' : ' ok') + '">' + esc(sc) + '</p>' : '') + '<div class="row2"><a class="btn fill" href="#pt/' + k + '/' + id + '">讀這一點 →</a><button class="btn" data-ax="1">收起來</button></div>');
   };
   const openSt = k => {
     const S = stOf(k); if (!S) return;
-    if (k === 'bodhgaya') { card(''); flyTo(A.bx, A.by, 2600); return; }
+    const z = siteOf(k); if (z) { const f = k === 'bodhgaya' ? { cx: A.bx, cy: A.by, s: 2600 } : siteFit(z); flyTo(f.cx, f.cy, f.s);
+      card(k === 'bodhgaya' ? '' : '<small>' + (life.indexOf(k) + 1) + '・' + esc(S.event) + '</small><h3>' + esc(S.name) + '</h3><p>點圖上的數字看每一點的位置依據。</p><div class="row2"><a class="btn fill" href="#map/' + k + '">到平面圖 →</a><button class="btn" data-ax="1">收起來</button></div>'); return; }
     card('<small>' + (life.indexOf(k) + 1) + '・' + esc(S.event) + '</small><h3>' + esc(S.name) + '</h3>' + (S.line ? '<p>' + esc(S.line) + '</p>' : '') + '<p class="ap">這一站還沒有放大圖，先看平面圖。</p><div class="row2"><a class="btn fill" href="#map/' + k + '">到平面圖 →</a><button class="btn" data-ax="1">收起來</button></div>');
   };
   const P = new Map(); let moved = 0, lastTap = 0, pinch = null, downT = 0;
@@ -501,8 +516,8 @@ function atlasDraw(focus) {
   function tap(e) {
     const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, L = level(st.s), c = [];
     const sx = wx => Wd / 2 + (wx - st.cx) * st.s, sy = wy => Ht / 2 + (wy - st.cy) * st.s;
-    if (!atlasDraw.nop && L >= 2) pts.forEach(g => { const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform')); if (m) c.push({ g, pt: 1, x: sx(A.bx) + m[1] * st.s / 1000, y: sy(A.by) + m[2] * st.s / 1000 }); });
-    stns.forEach(g => { if (L >= 2 && g.dataset.k === 'bodhgaya') return; c.push({ g, x: sx(+g.dataset.x), y: sy(+g.dataset.y) }); });
+    if (!atlasDraw.nop) SITES.forEach(z => { if (z.on) z.pts.forEach(g => { const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(g.getAttribute('transform')); if (m) c.push({ g, pt: 1, x: sx(z.bx) + m[1] * st.s / 1000, y: sy(z.by) + m[2] * st.s / 1000 }); }); });
+    stns.forEach(g => { const z = siteOf(g.dataset.k); if (z && z.on) return; c.push({ g, x: sx(+g.dataset.x), y: sy(+g.dataset.y) }); });
     c.forEach(o => (o.d = Math.hypot(o.x - x, o.y - y)));
     const near = c.filter(o => o.d < 30).sort((a, b) => a.d - b.d);
     if (near.length > 1 && near[0].pt && near[1].pt && Math.hypot(near[0].x - near[1].x, near[0].y - near[1].y) < 28) { zoomAt((near[0].x + near[1].x) / 2, (near[0].y + near[1].y) / 2, 3); return; }
@@ -519,12 +534,14 @@ function atlasDraw(focus) {
   tg('atsv', 'nos'); tg('atpt', 'nop');
   size(); fit();
   const f = A.st.find(s => s.k === focus);
+  const fz = siteOf(focus);
   if (focus === 'bodhgaya') { st.cx = A.bx; st.cy = A.by; st.s = 2600; }
+  else if (fz) Object.assign(st, siteFit(fz));
   else if (f) { st.cx = f.x; st.cy = f.y; st.s = Math.max(st.s, 2.4); }
   apply();
-  if (f && focus !== 'bodhgaya') openSt(focus);
+  if (f && !fz) openSt(focus);
   svg.addEventListener('gesturestart', e => e.preventDefault());
-  document.getElementById('atcr').onclick = () => card('<small>出處</small><h3>這張地圖的資料</h3><p>河流、國界、城市：Natural Earth（公有領域）。</p><p>菩提伽耶寺區：依 Alexander Cunningham 1892 年《Mahabodhi》附圖 Plate XVIII 描繪（公有領域）。</p><p>菩提伽耶大塔中心、阿尼密沙塔、寶屋、目支鄰陀龍王池、今日正門、今日寺區範圍，寺區周邊的建築、圍牆、道路、步道、綠地，伽耶一帶的尼連禪河與帕古河河床、池塘、主要道路、鐵路、聚落，蘇耶妲塔、毗濕奴足跡寺、前正覺山：© OpenStreetMap contributors，依 ODbL 1.0 授權（openstreetmap.org/copyright）。</p><p>各點的依據寫在點的卡片裡。</p><p class="ap">1892 年的圖和今天的地圖有幾公尺的差，菩提樹照舊圖畫。</p><div class="row2"><button class="btn" data-ax="1">收起來</button></div>');
+  document.getElementById('atcr').onclick = () => card('<small>出處</small><h3>這張地圖的資料</h3><p>河流、國界、城市：Natural Earth（公有領域）。</p><p>菩提伽耶寺區：依 Alexander Cunningham 1892 年《Mahabodhi》附圖 Plate XVIII 描繪（公有領域）。</p><p>菩提伽耶大塔中心、阿尼密沙塔、寶屋、目支鄰陀龍王池、今日正門、今日寺區範圍，寺區周邊的建築、圍牆、道路、步道、綠地，伽耶一帶的尼連禪河與帕古河河床、池塘、主要道路、鐵路、聚落，蘇耶妲塔、毗濕奴足跡寺、前正覺山；其他七站的寺區與周邊（建築、道路、水池、河流、林地）和大部分點位：© OpenStreetMap contributors，依 ODbL 1.0 授權（openstreetmap.org/copyright）。</p><p>各點的依據寫在點的卡片裡。虛線圈的點是約略位置；找不到可靠位置的點（拘尸那羅的須跋、舍衛城的提婆達多陷地獄處、毘舍離的庵羅女園）地圖上不標。</p><p class="ap">1892 年的圖和今天的地圖有幾公尺的差，菩提樹照舊圖畫。</p><div class="row2"><button class="btn" data-ax="1">收起來</button></div>');
   onresize = () => { if (!document.getElementById('asvg')) { onresize = null; return; } size(); apply(); };
 }
 
@@ -749,7 +766,7 @@ loadAll().then(() => {
    工具本身（畫面、程式）有新版 → 底下出現提示，按「更新」才換。
    資料庫（pilgrim.db）有新版 → 一樣提示；手機上有改過的資料時，先提醒你下載自己的版本。
    沒網路、或檢查失敗，就什麼都不顯示。 */
-const APPV = '2026.12.23c', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
+const APPV = '2026.12.24a', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
 let swReg = null;
 function updBar(html) {
   let b = document.getElementById('upd');

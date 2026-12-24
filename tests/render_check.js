@@ -49,6 +49,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fail=0;const F=(...a)=>{fai
  await go('#atlas');await sleep(50);{const sv=w.document.getElementById('asvg');if(!sv)F('atlas svg missing');else{if(sv.querySelectorAll('.stn').length!==8)F('atlas stations',sv.querySelectorAll('.stn').length);if(!/^L0/.test(sv.getAttribute('class')))F('atlas level',sv.getAttribute('class'));}}
  await go('#atlas/bodhgaya');await sleep(50);{const sv=w.document.getElementById('asvg');if(!sv||!/^L2/.test(sv.getAttribute('class')))F('atlas bodhgaya level',sv&&sv.getAttribute('class'));
   const ids=[...w.document.querySelectorAll('#as .pt')].map(g=>+g.dataset.id).sort((a,b)=>a-b);const want=q("select id from points where station='bodhgaya' order by id").map(r=>r.id);if(String(ids)!==String(want))F('atlas points',ids,want);}
+ // 其他七站：放大到該站時寺區圖要出現，點數＝資料庫的點扣掉地圖上不標的點
+ for(const k of Object.keys(w.ATLAS.sites||{})){await go('#atlas/'+k);await sleep(30);const g=w.document.getElementById('as-'+k);if(!g){F('atlas site missing',k);continue;}
+  if(g.style.display!=='inline')F('atlas site hidden',k,g.style.display);
+  const sk=w.ATLAS.sites[k].src,ids=[...g.querySelectorAll('.pt')].map(x=>+x.dataset.id).sort((a,b)=>a-b),want=q("select id from points where station=? order by id",[k]).map(r=>r.id).filter(i=>sk[i]!==null);
+  if(String(ids)!==String(want))F('atlas site points',k,ids,want);
+  const nm=q("select name from stations where key=?",[k])[0].name;if(!w.document.getElementById('alv').textContent.includes(nm))F('atlas level name',k,w.document.getElementById('alv').textContent);}
  await go('#');if(w.document.body.classList.contains('atlas-on'))F('atlas-on not cleared');
  for(const t of ['stations','points','sections','sources','passages','passage_lines','passage_sources','passage_links','photos','help','themes','theme_points','practice','readings','doctrine_map']){await go('#edit/'+t);if(!/table|tr|li/.test(root().innerHTML))F('edit list',t);}
  // every button/link on each main page gets a click (no exception)

@@ -250,3 +250,20 @@ body.atlas-on .wrap{padding-bottom:0}
 #asvg.L2 .stn[data-k=bodhgaya],#asvg.L3 .stn[data-k=bodhgaya]{display:none}
 
 .atl-osm{margin-left:auto;align-self:flex-end;font:500 10.5px var(--sans);color:var(--wood);background:rgba(239,231,212,.85);padding:2px 6px;pointer-events:none}.atl-osm[hidden]{display:none}
+/* 七站寺區與周邊（OpenStreetMap）：線寬用螢幕像素，放大縮小都清楚 */
+#asvg .s-ground{fill:#ece2cb}
+#asvg .s-town{fill:#e0d2b4;opacity:.7}
+#asvg .s-wood{fill:#c9cf9d;opacity:.75}
+#asvg .s-green{fill:#d2d6a6;opacity:.8}
+#asvg .s-arch{fill:#e3cfa6;stroke:#8a3b24;stroke-width:1px;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
+#asvg .s-water{fill:#a9c1c6;stroke:#6f909b;stroke-width:.8px;vector-effect:non-scaling-stroke}
+#asvg .s-river{fill:none;stroke:#7fa1ab;stroke-width:3px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#asvg .s-flow{fill:none;stroke:#8fb0b8;stroke-width:1.4px;stroke-linecap:round;vector-effect:non-scaling-stroke}
+#asvg .s-rail{fill:none;stroke:#5b4a3a;stroke-width:1.3px;stroke-dasharray:6 3;vector-effect:non-scaling-stroke}
+#asvg .s-major{fill:none;stroke:#b98a4a;stroke-width:3px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#asvg .s-minor{fill:none;stroke:#d9c296;stroke-width:1.6px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#asvg .s-path{fill:none;stroke:#9c8662;stroke-width:.9px;stroke-dasharray:2 2;vector-effect:non-scaling-stroke}
+#asvg .s-wall{fill:none;stroke:#5b4a3a;stroke-width:1.1px;vector-effect:non-scaling-stroke}
+#asvg .s-bld{fill:#d6c6a2;stroke:#6b5640;stroke-width:.5px;vector-effect:non-scaling-stroke}
+#asvg .s-peak{fill:#8a7350;opacity:.75}
+#asvg:not(.fine) .s-bld,#asvg:not(.fine) .s-path,#asvg:not(.fine) .s-wall{display:none}
