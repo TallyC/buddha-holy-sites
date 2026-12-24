@@ -267,3 +267,13 @@ body.atlas-on .wrap{padding-bottom:0}
 #asvg .s-bld{fill:#d6c6a2;stroke:#6b5640;stroke-width:.5px;vector-effect:non-scaling-stroke}
 #asvg .s-peak{fill:#8a7350;opacity:.75}
 #asvg:not(.fine) .s-bld,#asvg:not(.fine) .s-path,#asvg:not(.fine) .s-wall{display:none}
+/* 經文框「日光」：在陽光下改成淺底深字 */
+.scr.full{position:relative}
+.sunb{position:absolute;top:8px;right:10px;min-height:32px;padding:2px 10px;border:1px solid rgba(227,184,120,.6);background:transparent;color:#e3b878;font:600 13px var(--sans);letter-spacing:.1em;border-radius:3px;cursor:pointer}
+.sunb[aria-pressed=true]{background:#8a3b24;border-color:#8a3b24;color:#f6efe0}
+.sun .scr{background:#f7f0e1;color:#2a2016;border-top-color:#c9a46a;border-bottom-color:#c9a46a}
+.sun .scr.full p,.sun .scr q{color:#2a2016}
+.sun .scr cite{color:#5b4a3a}.sun .scr cite a{color:#8a3b24}
+.sun .scr.full .vt{border-color:#8a3b24;color:#8a3b24}
+.sun .sunb[aria-pressed=true]{background:#8a3b24;color:#f7f0e1}
+.scr.full .vs:first-of-type{padding-right:64px}

@@ -76,7 +76,7 @@ function psgHTML(id) {
   if (p.kind === '摘要') return '<div class="scr full"><p>' + esc(p.summary || '') + '</p><cite>' + (s ? esc(s.title) + (s.author ? '，' + esc(s.author) : '') : '') + (p.where_text ? '，' + esc(p.where_text) : '') + '（我的摘要）</cite></div>';
   const body = p.lines.map(l => '<div class="vs">' + (l.head ? '<span class="vt">' + esc(l.head) + '</span>' : '') + '<p>' + esc(l.text) + '</p></div>').join('');
   const cite = p.cite_html || ((s ? esc(s.title) : '') + (p.where_text ? '，' + esc(p.where_text) : '') + (s && s.license ? '。授權：' + esc(s.license) : ''));
-  return '<div class="scr full">' + body + '<cite>' + cite + '</cite></div>';
+  return '<div class="scr full"><button class="sunb" data-sun="1" aria-pressed="' + (plan.sun ? 'true' : 'false') + '" title="在陽光下看：改成淺色底">日光</button>' + body + '<cite>' + cite + '</cite></div>';
 }
 const fillPsg = html => html.replace(/<div class="psg" data-id="([^"]+)"><\/div>/g, (_, id) => psgHTML(id));
 // 注意：sql.js 匯出時會重開資料庫，外鍵檢查要重新打開
@@ -93,7 +93,7 @@ function sanitize(o) {
   const r = { mode: o && o.mode === 'field' ? 'field' : 'prep', fs: o && o.fs >= 0.9 && o.fs <= 1.7 ? +o.fs : 1, lh: o && o.lh >= 0.85 && o.lh <= 1.4 ? +o.lh : 1, pg: o && o.pg >= 0.5 && o.pg <= 2.5 ? +o.pg : 1,
     last: o && o.last && typeof o.last.k === 'string' ? { k: o.last.k, id: +o.last.id || 1 } : null,
     axis: o && o.axis === 'mine' ? 'mine' : 'life', route: STK.slice(), st: {},
-    date: o && /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : '' };
+    date: o && /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : '', sun: !!(o && o.sun) };
   if (o && perm(o.route, STK)) r.route = o.route.slice();
   for (const s of ST) {
     const ids = PT[s.key].map(p => p.id), x = o && o.st && o.st[s.key], e = { order: ids.slice(), sec: {} };
@@ -129,7 +129,7 @@ function nav(active, k) {
 }
 /* 閱讀設定：字級、行距、段落間距三條滑桿，存在這支手機，每頁都套用 */
 const RS = [['fs', '字級', 0.9, 1.7, 0.05], ['lh', '行距', 0.85, 1.4, 0.05], ['pg', '段距', 0.5, 2.5, 0.1]];
-function applyRS() { const s = document.documentElement.style; s.setProperty('--fs', plan.fs); s.setProperty('--lh', plan.lh); s.setProperty('--pg', plan.pg); }
+function applyRS() { const s = document.documentElement.style; s.setProperty('--fs', plan.fs); s.setProperty('--lh', plan.lh); s.setProperty('--pg', plan.pg); document.documentElement.classList.toggle('sun', !!plan.sun); document.querySelectorAll('[data-sun]').forEach(b => b.setAttribute('aria-pressed', plan.sun ? 'true' : 'false')); }
 function fontSeg() {
   return '<details class="rs"' + (fontSeg.open ? ' open' : '') + ' ontoggle="fontSeg.open=this.open"><summary>閱讀設定：字級、行距、段距</summary>' + RS.map(([k, l, mn, mx, st]) =>
     '<div class="rsl"><span>' + l + '</span><button data-rs="' + k + '" data-d="-1" aria-label="' + l + '小一點">－</button><input type="range" data-rs="' + k + '" min="' + mn + '" max="' + mx + '" step="' + st + '" value="' + plan[k] + '" aria-label="' + l + '"><button data-rs="' + k + '" data-d="1" aria-label="' + l + '大一點">＋</button></div>').join('') +
@@ -716,6 +716,7 @@ document.addEventListener('click', e => {
   if (j) { e.preventDefault(); freshNav = false; const t = document.getElementById(j.dataset.jump); if (t) t.scrollIntoView({ behavior: 'smooth' }); return; }
   const b = e.target.closest('button'); if (!b) return;
   const y = scrollY;
+  if (b.dataset.sun) { plan.sun = !plan.sun; savePlan(); applyRS(); return; }
   if (b.dataset.rs0) { plan.fs = 1; plan.lh = 1; plan.pg = 1; savePlan(); applyRS(); document.querySelectorAll('input[data-rs]').forEach(i => (i.value = plan[i.dataset.rs])); return; }
   if (b.dataset.rs) { const it = RS.find(r => r[0] === b.dataset.rs); plan[it[0]] = Math.min(it[3], Math.max(it[2], Math.round((plan[it[0]] + it[4] * b.dataset.d) * 100) / 100)); savePlan(); applyRS(); const i = document.querySelector('input[data-rs="' + it[0] + '"]'); if (i) i.value = plan[it[0]]; return; }
   if (b.dataset.m) { plan.mode = b.dataset.m; savePlan(); route(); scrollTo(0, y); return; }
