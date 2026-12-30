@@ -15,7 +15,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fail=0;const F=(...a)=>{fai
  const root=()=>w.document.getElementById('root');
  const go=async h=>{w.location.hash=h;await sleep(60);};
  const bad=/找不到段落|undefined|NaN|\[object|&lt;br|<br>(?=[^<]*<\/p>)|&lt;\/?(cite|div|a)\b/;
- const routes=['#','#prep','#prep/book','#prep/dharma','#prep/dharma/sarnath','#atlas','#atlas/bodhgaya','#atlas/rajgir','#edit','#edit/sql','#help'];
+ const routes=['#','#prep','#prep/book','#prep/dharma','#prep/dharma/sarnath','#prep/trip','#prep/trip/6','#atlas','#atlas/bodhgaya','#atlas/rajgir','#edit','#edit/sql','#help'];
  q('select key from stations').forEach(s=>routes.push('#map/'+s.key));
  for(const h of routes){await go(h);const ih=root().innerHTML;if(ih.length<200)F('short page',h);const m=ih.match(bad);if(m)F('suspicious',h,ih.slice(Math.max(0,m.index-60),m.index+60));}
  for(const p of q('select station,id from points')){
@@ -40,6 +40,11 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fail=0;const F=(...a)=>{fai
   for(const x of q("select text from passage_lines where passage='P055'"))if(!t.includes(norm(x.text)))F('P055 line missing',x.text);
   if(!root().querySelector('.ft4')||!root().querySelector('svg.ftw'))F('four truths diagram missing');
   for(const x of q('select teach from stations'))if(x.teach&&!t.includes(norm(x.teach)))F('teach missing',x.teach.slice(0,20));}
+ // 行程頁：每天、每個景點、每支影片都要出現，連結要對到點表
+ if(q("select name from sqlite_master where name='trip_days'").length){await go('#');const cl=x=>{const b=root().querySelector('button[data-a="'+x+'"]');b.click()};cl('mine');await sleep(60);const got=[...root().querySelectorAll('.row.st a')].map(a=>a.getAttribute('href').slice(5)).join();const want=[...new Set(q('select station from trip_days where station is not null order by day').map(r=>r.station))].join();if(got!==want)F('my trip order',got,want);cl('life');await sleep(60);}
+ await go('#prep/trip');{const t=norm(root().textContent);for(const x of q('select route,note,wear from trip_days'))for(const v of Object.values(x))if(v&&!t.includes(norm(v)))F('trip day missing',v.slice(0,20));
+  for(const x of q('select name,note,station,point from trip_spots')){if(!t.includes(norm(x.name))||(x.note&&!t.includes(norm(x.note))))F('trip spot missing',x.name);if(x.station&&!root().querySelector('a[href="#pt/'+x.station+'/'+x.point+'"]'))F('trip link missing',x.name);}
+  for(const x of q('select title,url from videos'))if(!root().querySelector('a[href="'+x.url+'"]'))F('video missing',x.title);}
  for(const s of q('select key,verse_no,line from stations')){await go('#map/'+s.key);const t=norm(root().textContent);
   const vl=q("select text from passage_lines where passage='P055' and sort=?",[s.verse_no])[0];if(!vl||!t.includes(norm(vl.text).replace(/[；。]$/,'')))F('verse line missing',s.key);
   for(const p of q('select text from practice where station=?',[s.key]))if(!t.includes(norm(p.text)))F('practice missing',s.key,p.text.slice(0,15));
@@ -60,14 +65,14 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fail=0;const F=(...a)=>{fai
   if(String(ids)!==String(want))F('atlas site points',k,ids,want);
   const nm=q("select name from stations where key=?",[k])[0].name;if(!w.document.getElementById('alv').textContent.includes(nm))F('atlas level name',k,w.document.getElementById('alv').textContent);}
  await go('#');if(w.document.body.classList.contains('atlas-on'))F('atlas-on not cleared');
- for(const t of ['stations','points','sections','sources','passages','passage_lines','passage_sources','passage_links','photos','help','themes','theme_points','practice','readings','doctrine_map']){await go('#edit/'+t);if(!/table|tr|li/.test(root().innerHTML))F('edit list',t);}
+ for(const t of ['stations','points','sections','sources','passages','passage_lines','passage_sources','passage_links','photos','help','themes','theme_points','practice','readings','doctrine_map','trip_days','trip_spots','videos']){await go('#edit/'+t);if(!/table|tr|li/.test(root().innerHTML))F('edit list',t);}
  // every button/link on each main page gets a click (no exception)
  let clicks=0;
- for(const h of ['#','#map/bodhgaya','#pt/bodhgaya/1','#prep','#prep/book','#prep/dharma','#atlas','#help']){await go(h);for(const b of [...root().querySelectorAll('button,[data-jump],.seg a,[data-g],[data-f]')]){try{b.click();clicks++;await sleep(5);}catch(e){F('click',h,e.message)}}}
+ for(const h of ['#','#map/bodhgaya','#pt/bodhgaya/1','#prep','#prep/book','#prep/dharma','#prep/trip','#atlas','#help']){await go(h);for(const b of [...root().querySelectorAll('button,[data-jump],.seg a,[data-g],[data-f]')]){try{b.click();clicks++;await sleep(5);}catch(e){F('click',h,e.message)}}}
  // 舊資料庫（手機上改過、還沒有新表）也要能開每一頁，不能丟例外
  if(process.env.OLD_DB){const b=fs.readFileSync(process.env.OLD_DB);await new Promise(ok=>{const r=w.indexedDB.open('buddha_pilgrim',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{const tx=r.result.transaction('kv','readwrite');tx.objectStore('kv').put(new Uint8Array(b),'db');tx.oncomplete=ok;}});
-  await w.eval('openDb().then(readTables)');await sleep(300);const before=fail;await go('#x');await go('#prep/dharma');if(!root().textContent.includes('資料庫是舊版'))F('old db not loaded');
-  for(const h of ['#','#map/bodhgaya','#map/sankasya','#pt/bodhgaya/1','#prep','#prep/book','#prep/dharma','#prep/dharma/sarnath','#atlas','#atlas/rajgir','#edit','#edit/themes','#edit/stations','#help']){await go(h);await sleep(30);if(root().innerHTML.length<100)F('old db short page',h);}
+  await w.eval('openDb().then(readTables)');await sleep(300);const before=fail;await go('#x');await go('#prep/trip');if(!root().textContent.includes('資料庫是舊版'))F('old db not loaded');
+  for(const h of ['#','#map/bodhgaya','#map/sankasya','#pt/bodhgaya/1','#prep','#prep/book','#prep/dharma','#prep/dharma/sarnath','#prep/trip','#prep/trip/6','#atlas','#atlas/rajgir','#edit','#edit/themes','#edit/stations','#help']){await go(h);await sleep(30);if(root().innerHTML.length<100)F('old db short page',h);}
   console.log('old db round',fail-before?'FAILED':'ok');}
  console.log('routes',routes.length,'points',q('select count(*) n from points')[0].n,'clicks',clicks,'FAILS',fail);
  process.exit(fail?1:0);

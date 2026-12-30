@@ -279,3 +279,11 @@ body.atlas-on .wrap{padding-bottom:0}
 .scr.full .vs:first-of-type{padding-right:64px}
 
 #asvg .pt.grp .pc{fill:#5b4a3a}
+
+/* 備・行程 */
+.trd{margin:16px 20px 0;padding-top:14px;border-top:1px solid var(--rule)}.trd .dn{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;font-size:14px;color:var(--stone)}.trd .dn b{font:700 16px var(--serif);color:var(--seal)}.trd .dn a{margin-left:auto;display:inline-flex;align-items:center;min-height:44px}
+.trd h3{margin:0 0 6px;font:700 calc(18px*var(--fs,1))/1.5 var(--serif);color:var(--wood)}.trd ul{list-style:none;margin:0;padding:0}.trd li{border-top:1px dashed var(--rule)}.trd li>a,.trd li>div{display:block;padding:9px 0;min-height:44px;color:inherit;text-decoration:none}
+.trd li b{display:block;font:600 calc(16px*var(--fs,1))/1.6 var(--serif);color:var(--wood)}.trd li i{font-style:normal;color:var(--seal)}.trd li small{display:block;font-size:calc(14px*var(--fs,1));line-height:1.6;color:var(--stone)}
+.trd .tn{margin:8px 0 0;padding:9px 12px;border-left:4px solid var(--seal);background:rgba(138,59,36,.08);font-size:calc(14.5px*var(--fs,1));line-height:1.75}
+.trd .tw{margin:0 0 8px;font-size:calc(14px*var(--fs,1));line-height:1.6;color:var(--stone)}
+.trd .dn em{font-style:normal;font-size:13px;line-height:1.5;padding:0 7px;border:1px solid var(--stone);color:var(--stone)}

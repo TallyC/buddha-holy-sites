@@ -16,7 +16,7 @@ const DEFAULT_SEC = k => (k === 'deep' ? 1 : 2); // 2 顯示、1 收合、0 隱�
 const KEY = 'buddha_plan_v1', NK = 'buddha_notes_v1', RK = 'buddha_read_v1';
 const NUM = '一二三四五六七八九十';
 
-let ST = [], PT = {}, PH = {}, TH = {}, PR = {}, RD = {}, DM = [], HAS = new Set(), plan, notes = {}, readMark = {};
+let ST = [], PT = {}, PH = {}, TH = {}, PR = {}, RD = {}, DM = [], TD = [], VD = [], HAS = new Set(), plan, notes = {}, readMark = {};
 
 /* ---------- 讀資料庫 ----------
    資料庫檔：data/pilgrim.db（SQLite）。
@@ -65,6 +65,8 @@ function readTables() {
   PR = {}; rs('select * from practice').forEach(r => ((PR[r.station] = PR[r.station] || {})[r.kind] = r.text));
   RD = {}; rs('select * from readings order by station, sort').forEach(r => (RD[r.station] = RD[r.station] || []).push(r));
   DM = rs('select * from doctrine_map order by sort');
+  TD = rs('select * from trip_days order by day').map(d => ({ ...d, spots: rs('select * from trip_spots where day=? order by sort', [d.day]) }));
+  VD = rs('select * from videos order by sort');
   PSRC = {}; rows('select * from sources').forEach(s => (PSRC[s.id] = s));
   PS = {}; rows('select * from passages').forEach(p => (PS[p.id] = { ...p, lines: [] }));
   rows('select * from passage_lines order by passage, sort').forEach(l => PS[l.passage] && PS[l.passage].lines.push(l));
@@ -89,12 +91,13 @@ const stOf = k => ST.find(s => s.key === k);
 const ptOf = (k, id) => (PT[k] || []).find(p => p.id === id);
 const perm = (a, ids) => Array.isArray(a) && a.length === ids.length && ids.every(i => a.includes(i));
 function sanitize(o) {
-  const STK = ST.map(s => s.key);
+  const STK = ST.map(s => s.key), TRK = [...new Set(TD.map(d => d.station).filter(k => STK.includes(k)))];
+  STK.forEach(k => { if (!TRK.includes(k)) TRK.push(k); }); // 旅行社行程的站序；沒去的站留在最後
   const r = { mode: o && o.mode === 'field' ? 'field' : 'prep', fs: o && o.fs >= 0.9 && o.fs <= 1.7 ? +o.fs : 1, lh: o && o.lh >= 0.85 && o.lh <= 1.4 ? +o.lh : 1, pg: o && o.pg >= 0.5 && o.pg <= 2.5 ? +o.pg : 1,
     last: o && o.last && typeof o.last.k === 'string' ? { k: o.last.k, id: +o.last.id || 1 } : null,
-    axis: o && o.axis === 'mine' ? 'mine' : 'life', route: STK.slice(), st: {},
+    axis: o && o.axis === 'mine' ? 'mine' : 'life', route: TRK, st: {},
     date: o && /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : '', sun: !!(o && o.sun) };
-  if (o && perm(o.route, STK)) r.route = o.route.slice();
+  if (o && perm(o.route, STK) && o.route.join() !== STK.join()) r.route = o.route.slice();
   for (const s of ST) {
     const ids = PT[s.key].map(p => p.id), x = o && o.st && o.st[s.key], e = { order: ids.slice(), sec: {} };
     if (x && perm(x.order, ids)) e.order = x.order.slice();
@@ -140,8 +143,9 @@ function fontSeg() {
 function viewHome() {
   const mine = plan.axis === 'mine';
   const keys = mine ? plan.route : ST.slice().sort((a, b) => a.lifeOrder - b.lifeOrder).map(s => s.key);
-  let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>入・總覽</small></div><h1>佛陀一生，八處行履</h1><p class="sub">每一處聖地，都分佛、法、僧三面來讀，再走進遺址。</p>';
+  let h = '<div class="hd"><span>印度朝聖</span><small>入・總覽</small></div><h1>佛陀一生，八處行履</h1><p class="sub">每一處聖地，都分佛、法、僧三面來讀，再走進遺址。</p>';
   h += countdown() + '<a class="ovm" href="#atlas" aria-label="打開八處地圖"><div id="ovm"></div><span>八處在哪裡　<b>打開地圖 →</b></span></a>';
+  if (TD.length) h += '<a class="dlink" href="#prep/trip"><small>行程與線上朝聖</small><b>十二天，每天走哪裡 →</b><span>每天的景點，點了就到那一點的經文與故事</span></a>';
   h += '<div class="mode"><span>' + (mine ? '依照實際行程排列，可以調整' : '依照佛陀一生的順序') + '</span><div class="seg"><button data-a="life" class="' + (mine ? '' : 'on') + '">佛陀一生</button><button data-a="mine" class="' + (mine ? 'on' : '') + '">我的行程</button></div></div>';
   h += '<div class="ord" style="margin-top:14px">' + keys.map((k, i) => {
     const s = stOf(k), n = PT[k].length;
@@ -149,7 +153,7 @@ function viewHome() {
     return '<div class="row st"><a class="stl" href="#map/' + k + '"><span class="no">' + (i + 1) + '</span><span class="nm">' + s.name + '<small>' + s.event + '・' + n + ' 點</small>' + (s.line ? '<em class="ln">' + esc(s.line) + '</em>' : '') + '</span></a>' + mv + '</div>';
   }).join('') + '</div>';
   h += '<p class="foot" id="warn" style="display:none;color:#a2331f">手機的儲存空間不夠，剛才的設定可能沒存下。</p>';
-  h += '<p class="foot">「我的行程」可以用 ↑↓ 排成實際走的順序，只有排列，內容不變。選擇存在這支手機上。</p>';
+  h += '<p class="foot">「我的行程」已照十二天行程的先後排好，也可以用 ↑↓ 自己調整，只有排列，內容不變。選擇存在這支手機上。</p>';
   if (usingLocal) h += '<div class="bk"><b>你正在看手機上改過的資料</b><br>還沒傳上 GitHub 之前，只有這支手機看得到。到「改」頁可以下載資料庫檔。</div>';
   h += '<div class="bk"><b>先加到主畫面，再開始寫筆記</b><br>從主畫面打開才是離線版，筆記也存在那一份裡；在瀏覽器分頁寫的筆記不會帶過去。<br>iPhone：用 Safari 打開，按「分享」→「加入主畫面」。<br>Android：用 Chrome 打開，按右上「⋮」→「加到主畫面」或「安裝應用程式」。</div>';
   h += '<p class="offline" id="offline"></p>';
@@ -295,11 +299,12 @@ function viewPoint(k, idStr) {
 /* ---------- 備：行前讀經文 ---------- */
 function prepTabs(on) {
   const t = (k, href, l) => '<a class="btn' + (on === k ? ' fill' : '') + '" href="' + href + '">' + l + '</a>';
-  return '<div class="mode"><span>' + { st: '依佛陀一生排列', book: '依書目排列', dh: '每一站的法義與書單' }[on] + '</span><div class="seg">' + t('st', '#prep', '依站') + t('book', '#prep/book', '依書') + t('dh', '#prep/dharma', '法義') + '</div></div>';
+  return '<div class="mode"><span>' + { st: '依佛陀一生排列', book: '依書目排列', dh: '每一站的法義與書單', tr: '十二天每天走哪裡' }[on] + '</span><div class="seg">' + t('st', '#prep', '依站') + t('book', '#prep/book', '依書') + t('dh', '#prep/dharma', '法義') + t('tr', '#prep/trip', '行程') + '</div></div>';
 }
 function viewPrep(a, b) {
   if (a === 'book') return prepByBook();
   if (a === 'dharma') return prepDharma(b);
+  if (a === 'trip') return prepTrip(b);
   let tot = 0, done = 0, body = '', jump = '';
   ST.slice().sort((a, b) => a.lifeOrder - b.lifeOrder).forEach(s => {
     const ps = PT[s.key].filter(p => (p['法'] || []).some(x => x.key === 'scripture'));
@@ -311,7 +316,7 @@ function viewPrep(a, b) {
       body += '<div class="pn"><h3>第 ' + p.id + ' 點　' + p.name + '</h3><p style="margin:0 0 6px">' + p.summary + '</p>' + fillPsg(sc.html) + '<label class="rd"><input type="checkbox" data-r="' + rk + '"' + (readMark[rk] ? ' checked' : '') + '>這一段我讀過了</label><a href="#pt/' + s.key + '/' + p.id + '">→ 到這一點的完整頁面</a></div>';
     });
   });
-  let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>備・行前讀</small></div><h1>行前讀經文</h1><p class="sub">把每一點的原典集中在這裡，依佛陀一生排列。讀過的打勾。</p>';
+  let h = '<div class="hd"><span>印度朝聖</span><small>備・行前讀</small></div><h1>行前讀經文</h1><p class="sub">把每一點的原典集中在這裡，依佛陀一生排列。讀過的打勾。</p>';
   h += prepTabs('st') + fontSeg() + '<div class="bar">已讀 ' + done + ' ／ ' + tot + ' 段</div><div class="jump">' + jump + '</div>' + body;
   h += '<div class="bk"><b>備份我的筆記與設定</b><br>筆記、順序、勾選都存在這支手機的瀏覽器裡。清除瀏覽器資料（iPhone 的 Safari、Android 的 Chrome）會不見，出發前建議備份一次。<br><button class="btn" id="bkout">下載備份檔</button><label class="btn" style="display:inline-flex;align-items:center">從備份檔還原<input type="file" id="bkin" accept=".json,application/json" style="display:none"></label></div>';
   h += '<p class="foot" id="warn" style="display:none;color:#a2331f">手機的儲存空間不夠，剛才的設定可能沒存下。</p>';
@@ -335,7 +340,7 @@ function viewPrep(a, b) {
 /* 備：依書看（從資料庫查：每本書寫到哪些站、哪些點） */
 function prepByBook() {
   const books = rows("select s.id, s.title, s.author, s.era, s.kind, s.note, count(distinct ps.passage) n from sources s join passage_sources ps on ps.source=s.id group by s.id order by (s.kind like '%遊記%') desc, s.kind desc, n desc");
-  let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>備・依書看</small></div><h1>依書看</h1><p class="sub">同一本書寫到的段落放在一起。這一頁是用資料庫查出來的。</p>';
+  let h = '<div class="hd"><span>印度朝聖</span><small>備・依書看</small></div><h1>依書看</h1><p class="sub">同一本書寫到的段落放在一起。這一頁是用資料庫查出來的。</p>';
   h += prepTabs('book') + fontSeg();
   h += '<div class="jump">' + books.map(b => '<a href="#prep/book" data-jump="bk_' + b.id + '">' + esc(b.title) + '（' + b.n + '）</a>').join('') + '</div>';
   books.forEach(b => {
@@ -359,7 +364,7 @@ function practiceHTML(k) {
 /* ---------- 備：法義（每站的主題、要點、經句、延伸閱讀、教學連結） ---------- */
 function prepDharma(focus) {
   const list = ST.slice().sort((a, b) => a.lifeOrder - b.lifeOrder).filter(s => TH[s.key]);
-  let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>備・法義</small></div><h1>每一站的法義</h1><p class="sub">每一處聖地適合想的一個主題，附經句與延伸閱讀。先看教理地圖，知道哪個教理在哪一站。</p>';
+  let h = '<div class="hd"><span>印度朝聖</span><small>備・法義</small></div><h1>每一站的法義</h1><p class="sub">每一處聖地適合想的一個主題，附經句與延伸閱讀。先看教理地圖，知道哪個教理在哪一站。</p>';
   h += prepTabs('dh') + fontSeg();
   if (!list.length) h += '<div class="bk"><b>這支手機上的資料庫是舊版</b><br>法義、書單、教理地圖在新版資料庫裡。請按畫面下方的「資料更新」；如果你在手機上改過資料，先到「改」頁下載自己的版本。</div>';
   if (DM.length) {
@@ -383,6 +388,40 @@ function prepDharma(focus) {
   document.getElementById('root').innerHTML = h;
   nav('prep');
   if (focus && stOf(focus)) setTimeout(() => { const el = document.getElementById('dh_' + focus); if (el) el.scrollIntoView(); }, 30);
+}
+/* ---------- 備：行程（日期由這支手機上設定的出發日推算，不寫進公開的資料庫） ---------- */
+function tripDate(n) {
+  if (!plan.date) return '';
+  const [y, m, d] = plan.date.split('-'), t = new Date(+y, m - 1, +d + n - 1);
+  return (t.getMonth() + 1) + '/' + t.getDate() + '（' + '日一二三四五六'[t.getDay()] + '）';
+}
+function prepTrip(focus) {
+  let h = '<div class="hd"><span>印度朝聖</span><small>備・行程</small></div><h1>十二天的行程</h1><p class="sub">每天的景點與看點。有「→」的可以點進去，讀那一點的經文與故事。</p>';
+  h += prepTabs('tr') + fontSeg();
+  if (!TD.length) h += '<div class="bk"><b>這支手機上的資料庫是舊版</b><br>行程與影片在新版資料庫裡。請按畫面下方的「資料更新」；如果你在手機上改過資料，先到「改」頁下載自己的版本。</div>';
+  else {
+    h += '<div class="bar">' + (plan.date ? '日期依你設定的出發日推算' : '<a href="#">到總覽設定出發日</a>，這裡就會顯示每天的日期') + '</div>';
+    h += '<div class="jump">' + TD.map(d => '<a href="#prep/trip/' + d.day + '" data-jump="day_' + d.day + '">第 ' + d.day + ' 天</a>').join('') + '<a href="#prep/trip/video" data-jump="day_video">影片</a></div>';
+    TD.forEach(d => {
+      const s = stOf(d.station), dt = tripDate(d.day);
+      h += '<section class="trd" id="day_' + d.day + '"><div class="dn"><b>第 ' + d.day + ' 天</b>' + (dt ? '<span>' + dt + '</span>' : '') + '<em>菩提邦</em>' + (s ? '<a href="#map/' + s.key + '">' + s.name + '・' + s.event + '</a>' : '') + '</div><h3>' + esc(d.route) + '</h3>' + (d.wear ? '<p class="tw">' + esc(d.wear) + '</p>' : '');
+      if (d.spots.length) h += '<ul>' + d.spots.map(x => {
+        const ok = x.station && ptOf(x.station, x.point), t = '<b>' + esc(x.name) + (ok ? ' <i>→</i>' : '') + '</b>' + (x.note ? '<small>' + esc(x.note) + '</small>' : '');
+        return '<li>' + (ok ? '<a href="#pt/' + x.station + '/' + x.point + '">' + t + '</a>' : '<div>' + t + '</div>') + '</li>';
+      }).join('') + '</ul>';
+      if (d.note) h += '<p class="tn">' + esc(d.note) + '</p>';
+      h += '</section>';
+    });
+    h += '<p class="foot">每天的路線與穿著依菩提邦行前說明會影片，景點細節參考<a href="https://ibudhi-india.tw/india-pilgrimage-12th/" target="_blank" rel="noopener">官網 12 日行程頁</a>（2026/12/30 整理）。航班、日期與順序以旅行社最後通知為準。</p>';
+  }
+  if (VD.length) {
+    h += '<h2 class="stn" id="day_video">線上朝聖</h2><div class="ev">釋密寶「尋根—佛陀八大聖地」影集，要連網才能看</div><section class="trd"><ul>' + VD.map(v => { const s = stOf(v.station); return '<li><a href="' + esc(v.url) + '" target="_blank" rel="noopener"><b>' + esc(v.title) + ' <i>▶</i></b><small>' + (s ? '看這一站：' + s.name : '') + (v.note ? '。' + esc(v.note) : '') + '</small></a></li>'; }).join('') + '</ul></section>';
+    const miss = ST.slice().sort((a, b) => a.lifeOrder - b.lifeOrder).filter(s => !VD.some(v => v.station === s.key)).map(s => s.name);
+    h += '<p class="foot">' + (miss.length ? '這套影集沒有收錄' + miss.join('、') + '。' : '') + '影片出自<a href="https://course.purnima.org/origin/" target="_blank" rel="noopener">影集網站</a>。</p>';
+  }
+  document.getElementById('root').innerHTML = h;
+  nav('prep');
+  if (focus) setTimeout(() => { const el = document.getElementById('day_' + focus); if (el) el.scrollIntoView(); }, 30);
 }
 /* 鹿野苑：四聖諦像醫生看病，處方是八正道 */
 function fourTruths() {
@@ -571,6 +610,9 @@ const TBL = [
   ['practice', '現場三件事', '觀想、誦念、自問'],
   ['readings', '延伸閱讀表', '每站的書單'],
   ['doctrine_map', '教理地圖', '哪個教理在哪一站'],
+  ['trip_days', '行程表', '一天一列'],
+  ['trip_spots', '行程景點表', '每天的景點，對到點表'],
+  ['videos', '影片表', '線上朝聖影集'],
   ['help', '欄位說明', '每個欄位是什麼意思'],
 ];
 const tblName = t => (TBL.find(x => x[0] === t) || [t, t])[1];
@@ -581,7 +623,7 @@ async function afterChange(msg) { const ok = await saveLocal(); readTables(); ed
 function viewEdit(t, rid) {
   if (t === 'sql') return viewSql();
   if (t && TBL.some(x => x[0] === t) && HAS.has(t)) return rid ? editRow(t, rid) : editList(t);
-  let h = '<div class="hd"><span>菩提邦印度朝聖</span><small>改・資料庫</small></div><h1>改資料</h1><p class="sub">這個工具的內容都在一個資料庫檔裡。點一張表就能看、改、新增。改的東西先存在這支手機。</p>';
+  let h = '<div class="hd"><span>印度朝聖</span><small>改・資料庫</small></div><h1>改資料</h1><p class="sub">這個工具的內容都在一個資料庫檔裡。點一張表就能看、改、新增。改的東西先存在這支手機。</p>';
   h += '<div class="ord">' + TBL.filter(x => HAS.has(x[0])).map(([k, n, d]) => '<div class="row st"><a class="stl" href="#edit/' + k + '"><span class="nm">' + n + '<small>' + k + '・' + d + '・' + rows('select count(*) c from ' + k)[0].c + ' 列</small></span></a></div>').join('') + '</div>';
   if (TBL.some(x => !HAS.has(x[0]))) h += '<p class="foot">這支手機上的資料庫是舊版，還沒有法義、書單等新表。要看新內容，請按畫面下方的「資料更新」，或到這頁丟掉手機上的修改。</p>';
   h += '<div class="bk"><b>改完之後</b><br>' + (usingLocal ? '這支手機上有你改過的版本。' : '目前用的是網路上的版本，還沒改過。') + '<br><button class="btn fill" id="dl">下載資料庫檔</button><a class="btn" href="#edit/sql" style="display:inline-flex;align-items:center;text-decoration:none">練習查詢</a><a class="btn" href="#help" style="display:inline-flex;align-items:center;text-decoration:none">怎麼改、怎麼上傳</a>' + (usingLocal ? '<br><button class="btn" id="reset">丟掉手機上的修改，用回網路版</button>' : '') + '<p class="vers">工具版本 ' + APPV + (localStorage.getItem(DBDATE) ? '・資料庫 ' + fmtDate(localStorage.getItem(DBDATE)) + ' 版' : '') + '</p></div><p class="foot" id="emsg"></p>';
@@ -670,10 +712,10 @@ function viewSql() {
 
 /* ---------- 說明 ---------- */
 function viewHelp() {
-  const h = `<div class="hd"><span>菩提邦印度朝聖</span><small>說明</small></div><h1>怎麼改資料</h1>
+  const h = `<div class="hd"><span>印度朝聖</span><small>說明</small></div><h1>怎麼改資料</h1>
 <section class="blk"><h2><i>一</i>資料庫長什麼樣子</h2>
 <p>所有內容都在 <b>data/pilgrim.db</b> 這一個檔裡，裡面有幾張表，用「代號」串起來：</p>
-<ul><li><b>站表</b> stations：8 站，代號如 lumbini</li><li><b>點表</b> points：每站的點，用「站代號＋第幾點」認</li><li><b>書目表</b> sources：一本書一列，代號如 T2087</li><li><b>段落表</b> passages＋<b>段落文字表</b> passage_lines：一段原文，代號如 P001</li><li><b>對應表</b> passage_links：哪一段對到哪一點</li><li><b>段落內容表</b> sections：每點的佛、法、僧、現場</li><li><b>照片表</b> photos：圖檔放在 img 資料夾</li><li><b>法義主題表</b> themes＋<b>法義要點表</b> theme_points：每站一個主題</li><li><b>現場三件事</b> practice、<b>延伸閱讀表</b> readings、<b>教理地圖</b> doctrine_map</li></ul>
+<ul><li><b>站表</b> stations：8 站，代號如 lumbini</li><li><b>點表</b> points：每站的點，用「站代號＋第幾點」認</li><li><b>書目表</b> sources：一本書一列，代號如 T2087</li><li><b>段落表</b> passages＋<b>段落文字表</b> passage_lines：一段原文，代號如 P001</li><li><b>對應表</b> passage_links：哪一段對到哪一點</li><li><b>段落內容表</b> sections：每點的佛、法、僧、現場</li><li><b>照片表</b> photos：圖檔放在 img 資料夾</li><li><b>法義主題表</b> themes＋<b>法義要點表</b> theme_points：每站一個主題</li><li><b>現場三件事</b> practice、<b>延伸閱讀表</b> readings、<b>教理地圖</b> doctrine_map</li><li><b>行程表</b> trip_days＋<b>行程景點表</b> trip_spots、<b>影片表</b> videos</li></ul>
 <p>例：要加一段義淨的遊記到鹿野苑第 1 點，就是 書目表加一本 → 段落表加一段 → 段落文字表放原文 → 對應表加一列「這段、sarnath、1」。</p></section>
 <section class="blk"><h2><i>二</i>在手機上改</h2><ol>
 <li>到下方「改」頁，點一張表，點一列就能改；「新增一列」加新的。</li>
@@ -776,7 +818,7 @@ loadAll().then(() => {
    工具本身（畫面、程式）有新版 → 底下出現提示，按「更新」才換。
    資料庫（pilgrim.db）有新版 → 一樣提示；手機上有改過的資料時，先提醒你下載自己的版本。
    沒網路、或檢查失敗，就什麼都不顯示。 */
-const APPV = '2026.12.25a', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
+const APPV = '2026.12.30a', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
 let swReg = null;
 function updBar(html) {
   let b = document.getElementById('upd');
