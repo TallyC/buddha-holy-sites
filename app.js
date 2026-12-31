@@ -230,6 +230,14 @@ function viewMap(k) {
 }
 
 /* ---------- 觀：細看一點 ---------- */
+/* 沒有照片的點：把平面圖裁到那一點附近；手機轉向時依新的寬度重算 */
+function placeCrop() {
+  const el = document.querySelector('.pcrop'); if (!el) return;
+  const d = el.dataset, W = el.clientWidth, H = 210, iw = Math.min(W, 520) * 2.6, ih = iw * d.h / d.w;
+  const ox = Math.min(0, Math.max(W - iw, W / 2 - iw * d.x / 100)), oy = Math.min(0, Math.max(H - ih, H / 2 - ih * d.y / 100));
+  el.style.backgroundSize = iw + 'px ' + ih + 'px'; el.style.backgroundPosition = ox + 'px ' + oy + 'px';
+  const i = el.firstChild; i.style.left = (ox + iw * d.x / 100) + 'px'; i.style.top = (oy + ih * d.y / 100) + 'px';
+}
 function viewPoint(k, idStr) {
   const S = stOf(k) || ST[0]; k = S.key; const SP = plan.st[k];
   const id = ptOf(k, +idStr) ? +idStr : SP.order[0];
@@ -241,10 +249,7 @@ function viewPoint(k, idStr) {
   else {
     h += '<div class="hero noph">';
     if (!p.offMap && S.plan) {
-      const W = Math.min(document.documentElement.clientWidth, 520), H = 210, Z = 2.6, iw = W * Z, ih = iw * S.planH / S.planW;
-      let ox = W / 2 - iw * p.x / 100, oy = H / 2 - ih * p.y / 100;
-      ox = Math.min(0, Math.max(W - iw, ox)); oy = Math.min(0, Math.max(H - ih, oy));
-      h += '<div class="pcrop" style="height:' + H + 'px;background-image:url(' + S.plan + ');background-size:' + iw + 'px ' + ih + 'px;background-position:' + ox + 'px ' + oy + 'px"><i style="left:' + (ox + iw * p.x / 100) + 'px;top:' + (oy + ih * p.y / 100) + 'px"></i></div>';
+      h += '<div class="pcrop" data-w="' + S.planW + '" data-h="' + S.planH + '" data-x="' + p.x + '" data-y="' + p.y + '" style="height:210px;background-image:url(' + S.plan + ')"><i></i></div>';
     }
   }
   h += '<div class="top"><span>' + S.name + '</span><small>第 ' + (n0 + 1) + ' 點 ／ 共 ' + SP.order.length + ' 點</small></div><div class="t"><div class="kick">' + p.kick + '</div><h1>' + p.name + '</h1><div class="one">' + p.summary + '</div></div></div>';
@@ -289,7 +294,7 @@ function viewPoint(k, idStr) {
   h += '<div class="note-box"><h3>我的筆記</h3><textarea id="note" placeholder="備課心得、想在現場念的句子、要問導覽老師的問題……">' + esc(notes[nk] || '') + '</textarea><small>自動存在這支手機上。到「備」頁可以備份。</small></div>';
   h += '<div class="pager">' + (prev ? '<a class="btn" href="#pt/' + k + '/' + prev + '">← ' + ptOf(k, prev).name + '</a>' : '<a class="btn" href="#map/' + k + '">← 回平面圖</a>') + (next ? '<a class="btn fill" href="#pt/' + k + '/' + next + '">' + ptOf(k, next).name + ' →</a>' : '<a class="btn" href="#map/' + k + '">回平面圖</a>') + '</div>';
   h += '<p class="foot" id="warn" style="display:none;color:#a2331f">手機的儲存空間不夠，剛才的設定可能沒存下。</p>';
-  document.getElementById('root').innerHTML = h;
+  document.getElementById('root').innerHTML = h; placeCrop();
   plan.last = { k, id }; savePlan(); nav('pt', k);
   const ta = document.getElementById('note');
   ta.oninput = () => { const v = ta.value; if (v.trim()) notes[nk] = v; else delete notes[nk]; put(NK, notes); };
@@ -590,7 +595,11 @@ function atlasDraw(focus) {
   if (f && !fz) openSt(focus);
   svg.addEventListener('gesturestart', e => e.preventDefault());
   document.getElementById('atcr').onclick = () => card('<small>出處</small><h3>這張地圖的資料</h3><p>河流、國界、城市：Natural Earth（公有領域）。</p><p>菩提伽耶寺區：依 Alexander Cunningham 1892 年《Mahabodhi》附圖 Plate XVIII 描繪（公有領域）。</p><p>菩提伽耶大塔中心、阿尼密沙塔、寶屋、目支鄰陀龍王池、今日正門、今日寺區範圍，寺區周邊的建築、圍牆、道路、步道、綠地，伽耶一帶的尼連禪河與帕古河河床、池塘、主要道路、鐵路、聚落，牧羊女塔、毘濕奴足跡寺、前正覺山；其他七站的寺區與周邊（建築、道路、水池、河流、林地）和大部分點位：© OpenStreetMap contributors，依 ODbL 1.0 授權（<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a>），資料在 2026 年 12 月下載；把它畫成地圖的程式放在 GitHub 的 tools/mapgen。</p><p>各點的依據寫在點的卡片裡。虛線圈的點是約略位置；找不到可靠位置的點（拘尸那羅的須跋、舍衛城的提婆達多陷地獄處、毘舍離的庵羅女園）地圖上不標。幾個點擠在一起時會合成一顆，標「1–4」這樣的號碼，點一下就放大分開。</p><p class="ap">1892 年的圖和今天的地圖有幾公尺的差，菩提樹照舊圖畫。</p><div class="row2"><button class="btn" data-ax="1">收起來</button></div>');
-  onresize = () => { if (!document.getElementById('asvg')) { onresize = null; return; } size(); apply(); };
+  // 轉向時：看全圖的，重新排滿；已經放大的，中心點不動
+  onresize = () => { if (!document.getElementById('asvg')) { onresize = null; return; }
+    const a = { ...st }, same = () => Math.abs(st.s / a.s - 1) < 0.01 && Math.abs(st.cx - a.cx) * a.s < 2 && Math.abs(st.cy - a.cy) * a.s < 2;
+    const auto = [fit].concat(SITES.filter(z => z.k !== 'bodhgaya').map(z => () => Object.assign(st, siteFit(z)))).find(f => { f(); return same(); });
+    Object.assign(st, a); size(); if (auto) auto(); apply(); };
 }
 
 
@@ -794,7 +803,24 @@ document.addEventListener('change', e => {
 });
 /* 返回、前進時回到上次讀到的位置；點連結開新頁一律從頂端開始 */
 const SCR = {}; let curHash = location.hash, freshNav = false;
-addEventListener('scroll', () => { if (!/\/new$/.test(curHash)) SCR[curHash] = scrollY; }, { passive: true });
+/* 手機轉向：版面寬度變了，畫面最上面那一段文字要留在原處，才不會找不到剛才讀到哪裡 */
+let topEl = null, topY = 0, lastW = innerWidth, turning = 0;
+function markTop() {
+  if (turning) return;
+  const r = document.getElementById('root'), b = r.getBoundingClientRect(); topEl = null;
+  if (scrollY < 5) return;
+  for (let y = 12; y < innerHeight / 2 && !topEl; y += 16) { const e = document.elementFromPoint(b.left + b.width / 2, y); if (e && e !== r && r.contains(e)) topEl = e; }
+  // 一整段很長時，記住讀到這一段的百分之幾
+  if (topEl) { const t = topEl.getBoundingClientRect(); topY = t.height && t.top < 0 ? -t.top / t.height : 0; }
+}
+let markT = 0;
+addEventListener('scroll', () => { if (!/\/new$/.test(curHash)) SCR[curHash] = scrollY; clearTimeout(markT); markT = setTimeout(markTop, 120); }, { passive: true });
+addEventListener('resize', () => {
+  if (innerWidth === lastW) return; // 只有高度變（鍵盤、網址列）不處理
+  lastW = innerWidth; placeCrop(); clearTimeout(markT); clearTimeout(turning);
+  const el = topEl && topEl.isConnected ? topEl : null, keep = () => { if (el) { const t = el.getBoundingClientRect(); scrollTo(0, scrollY + t.top + t.height * topY - (topY ? 0 : 12)); } };
+  keep(); turning = setTimeout(() => { keep(); turning = 0; markTop(); }, 250);
+});
 document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (a) freshNav = true; }, true);
 let editDirty = false;
 addEventListener('hashchange', () => {
@@ -818,7 +844,7 @@ loadAll().then(() => {
    工具本身（畫面、程式）有新版 → 底下出現提示，按「更新」才換。
    資料庫（pilgrim.db）有新版 → 一樣提示；手機上有改過的資料時，先提醒你下載自己的版本。
    沒網路、或檢查失敗，就什麼都不顯示。 */
-const APPV = '2026.12.30a', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
+const APPV = '2026.12.31a', DBTAG = 'pilgrim_db_tag', DBDATE = 'pilgrim_db_date';
 let swReg = null;
 function updBar(html) {
   let b = document.getElementById('upd');

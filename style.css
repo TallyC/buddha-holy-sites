@@ -287,3 +287,20 @@ body.atlas-on .wrap{padding-bottom:0}
 .trd .tn{margin:8px 0 0;padding:9px 12px;border-left:4px solid var(--seal);background:rgba(138,59,36,.08);font-size:calc(14.5px*var(--fs,1));line-height:1.75}
 .trd .tw{margin:0 0 8px;font-size:calc(14px*var(--fs,1));line-height:1.6;color:var(--stone)}
 .trd .dn em{font-style:normal;font-size:13px;line-height:1.5;padding:0 7px;border:1px solid var(--stone);color:var(--stone)}
+/* 手機橫放：選單移到左側，內容用滿寬度（平板、電腦不受影響） */
+@media (orientation:landscape) and (max-height:500px){
+:root{--rail:calc(64px + env(safe-area-inset-left))}
+body{padding-left:var(--rail);padding-right:env(safe-area-inset-right)}
+.wrap{max-width:760px;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+.nav{right:auto;top:0;width:var(--rail);max-width:none;margin:0;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.nav a,.nav span{min-height:44px}
+.hero{height:78vh;min-height:230px;max-height:none}.hero h1{font-size:34px}.hero .t{bottom:16px}.noph{height:auto;min-height:0}.noph .t{bottom:auto}
+.mapbox.big{height:82vh}.map.big{width:160%}
+.ovm>div{padding-top:42%}
+.upd{left:var(--rail);bottom:0;max-width:none;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.atl{left:var(--rail);right:0;bottom:0;max-width:none}
+.atl-hd small{display:none}.atl-hd{padding-right:calc(14px + env(safe-area-inset-right))}
+.atl-z{top:calc(12px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right))}
+.atl-t{right:calc(10px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom))}
+.atl-card{max-height:70%;padding-right:calc(18px + env(safe-area-inset-right))}
+}
